@@ -62,6 +62,14 @@ Impeccable 的三个角色由 `extensions/impeccable-agents.ts` 按需注册，�
 
 修改后在主会话执行 `/reload`，新启动的子代理使用新配置；已运行的子代理不自动换配置。
 
+## Folio · 展页
+
+用户显式使用或双方就大型界面规划达成合意后，由 [folio](skills/folio/SKILL.md) 接入 Gemini designer；主 session 整理规格、自行实现并验证行为。按规模、用户倾向与授权交设计稿、执行 imagegen 或直接实施。正式实现强制一次 fresh 视觉底线 review，完全不审核行为；全部错误修完并确认整体后交链接，不以“修一轮”代替完成。
+
+[Folio 扩展](extensions/folio.ts) 自动收集角色、原则与设计完成度入口。[审阅 provider](skills/folio/scripts/review-job.mjs) 在同一个 fresh Gemini 会话内先只给图片，保存首读后再续接目标和规范。Designer 与 reviewer 自主选择内容和形式，不设 JSON、固定章节或报告模板；宿主原样保存回复与产物链接。原则有价值才交独立文档及链接，必要时主 agent 忠实落盘；文档供用户看，主 agent 不必读。未派发取消不消耗本轮，已派发故障保留现场而不自动重派。收到 HTML 源码时忠实保存、打开确认后交付。安装验证不调用商业模型或生成图片。
+
+可独立调整[设计输入](references/frontend-collaboration/facts.md)、[品味](references/frontend-collaboration/taste.md)、[设计稿完成度](references/frontend-collaboration/design-quality.md)、[视觉底线](references/frontend-collaboration/visual-baseline.md)、[全局原则](references/frontend-principles.md)、[原则建议写作](references/design-principle-writing.md)和[交接接口](references/frontend-collaboration/protocol.md)。候选原则由用户另行决定，不进入本轮修复。改动 /reload 后生效，已运行任务保持原契约；实际环境变更须告知用户。
+
 ## Fast 与手机速度控制
 
 `extensions/codex-fast-shortcut.ts` 提供 Alt+Shift+F，并处理 Windows Tabby 的按键编码。
