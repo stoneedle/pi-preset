@@ -23,7 +23,7 @@ try {
   const runtime = await ModelRuntime.create({authPath:join(root,'auth.json'),modelsPath:null,
     modelsStorePath:join(root,'models.sqlite'),allowModelNetwork:false,refreshOnCreate:false});
   runtime.registerProvider('openai',{baseUrl:'http://127.0.0.1:1',apiKey:'offline-fixture',api:'openai-completions',
-    models:['gpt-6-astra','gpt-6.1-sol'].map((id) => ({id,name:id,reasoning:true,input:['text'],
+    models:['gpt-6-astra','gpt-6.1-sol','gpt-6.1-terra'].map((id) => ({id,name:id,reasoning:true,input:['text'],
       cost:{input:0,output:0,cacheRead:0,cacheWrite:0},contextWindow:64000,maxTokens:1000}))});
   async function open(manager) {
     const settingsManager = SettingsManager.inMemory({packages:[],extensions:[]});
@@ -64,6 +64,9 @@ try {
   assert.equal((await restored.call('state')).data.fast.mode,'fast','session mode survives native executor replacement');
   assert.equal(restored.manager.getBranch().filter((entry) => entry.type==='message').length,2,'controls do not create model prompts');
   await restored.session.setModel(runtime.getModel('openai','gpt-6.1-sol'));
+  assert.deepEqual((await restored.call('state')).data.fast.availableModes,['off','fast','ultrafast']);
+  assert.equal((await restored.call('speed',{mode:'ultrafast'})).status,200,'Sol supports upstream Ultrafast');
+  await restored.session.setModel(runtime.getModel('openai','gpt-6.1-terra'));
   assert.deepEqual((await restored.call('state')).data.fast.availableModes,['off','fast']);
   assert.equal((await restored.call('speed',{mode:'ultrafast'})).status,400,'unsupported targets are rejected by the owner');
   assert.equal(readFileSync(join(root,'settings.json'),'utf8'),settings);

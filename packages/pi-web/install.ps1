@@ -76,6 +76,8 @@ function Initialize-EnvFile {
   # Persist PI_CODING_AGENT_DIR so auto-started pi-web finds the right sessions.
   if ($env:PI_CODING_AGENT_DIR) { Set-EnvFileVar $EnvFile 'PI_CODING_AGENT_DIR' $env:PI_CODING_AGENT_DIR }
 
+  if ($env:PI_WEB_PI_PRESET) { Set-EnvFileVar $EnvFile 'PI_WEB_PI_PRESET' $env:PI_WEB_PI_PRESET }
+
   # Windows owns toolchain discovery; never persist a build or shell snapshot.
   $lines = @(Get-Content -LiteralPath $EnvFile -Encoding UTF8 | Where-Object {
     $_ -notmatch '^\s*(PATH|PSModulePath)\s*='

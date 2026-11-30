@@ -116,8 +116,10 @@ try {
 } finally { try { unlinkSync(temporary); } catch {} }
 if (!registered) { server.close(); }
 else {
+  const env = { ...process.env, PI_WEB_MANAGED_WORKER: '1', PI_WEB_WORKER_HOST_ID: hostId };
+  if (config.preload) env.NODE_OPTIONS = [env.NODE_OPTIONS, '--import=' + config.preload].filter(Boolean).join(' ');
   child = spawn(config.command, config.args, {
-    cwd: config.cwd, env: { ...process.env, PI_WEB_MANAGED_WORKER: '1', PI_WEB_WORKER_HOST_ID: hostId },
+    cwd: config.cwd, env,
     stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true,
   });
   child.stdin.on('error', () => stop());

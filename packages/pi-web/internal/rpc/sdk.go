@@ -15,9 +15,13 @@ var sdkResolverScript string
 
 // SDK-only operations do not construct an AgentSession or load extensions.
 func runSDK(ctx context.Context, script string, args ...string) (map[string]any, error) {
-	binary, err := exec.LookPath("pi")
-	if err != nil {
-		return nil, err
+	var binary string
+	if os.Getenv("PI_WEB_PI_PRESET") == "" {
+		var err error
+		binary, err = exec.LookPath("pi")
+		if err != nil {
+			return nil, err
+		}
 	}
 	node, err := exec.LookPath("node")
 	if err != nil {

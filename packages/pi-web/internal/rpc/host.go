@@ -139,7 +139,7 @@ func existingHost(path, sessionID string) (*workers.Registration, error) {
 }
 
 func startHost(sessionPath, registry, sessionID string) error {
-	native, err := piCommand("--mode", "rpc", "--session", sessionPath)
+	native, preload, err := piCommand("--mode", "rpc", "--session", sessionPath)
 	if err != nil {
 		return err
 	}
@@ -148,7 +148,7 @@ func startHost(sessionPath, registry, sessionID string) error {
 		return err
 	}
 	config, err := json.Marshal(map[string]any{
-		"command": native.Path, "args": native.Args[1:], "cwd": workerDir(sessionPath),
+		"command": native.Path, "args": native.Args[1:], "cwd": workerDir(sessionPath), "preload": preload,
 		"registry": registry, "sessionId": sessionID, "sessionPath": sessionPath,
 		"agentDir": agentdir.Path(), "idleTTL": (5 * time.Hour).Milliseconds(),
 	})
