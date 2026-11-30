@@ -1,6 +1,6 @@
 ---
 name: writing-for-agents
-description: "Use for meta-writing: discussing, designing, or modifying reusable instructions, rules, workflows, and reference material that shape an agent's future understanding, decisions, or actions. Read this skill at the outset of planning; first assess the need for persistence, user authorization, applicability frequency, and context cost, then choose the format, loading mechanism, and content."
+description: "Use when creating, revising, or reviewing reusable agent instructions, such as skills, AGENTS.md, or agent prompt templates."
 ---
 
 Reference for writing any document an agent consumes: a skill, an `AGENTS.md` / `CLAUDE.md`, a doc reached by a pointer. The packaging differs; the writing does not: the same levers make each one predictable, since the agent takes the same _process_ every run rather than producing the same output.

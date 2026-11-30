@@ -1,7 +1,7 @@
 {
   "defaultProvider": "openai-codex",
   "defaultModel": "gpt-6.1-sol",
-  "defaultThinkingLevel": "xhigh",
+  "defaultThinkingLevel": "high",
   "transport": "auto",
   "defaultTools": [
     "+codemode"
@@ -14,18 +14,19 @@
     "../preset/packages/agy-gemini",
     "../preset/packages/pi-web",
     "../preset/packages/inline-skill-completion",
-    "../upstreams",
-    "npm:pi-web-access@0.37.0",
-    "npm:pi-codex-image-gen@0.1.15",
-    "npm:@calesennett/pi-codex-fast@0.1.11",
-    "npm:pi-compact-transcript@0.11.1",
-    "npm:pi-goal@0.1.7"
+    "../preset/packages/pi-model-system-prompt",
+    "npm:pi-web-access@0.48.0",
+    "npm:pi-codex-image-gen@0.3.2",
+    "npm:@calesennett/pi-codex-fast@0.1.14",
+    "npm:pi-compact-transcript@0.12.0",
+    "../preset/packages/pi-goal",
+    "npm:pi-local-stats@0.0.4"
   ],
   "extensions": [
     "../preset/extensions"
   ],
   "skills": [
-    "!**/.agents/skills/{agy,archify,ask-matt,code-review,codebase-design,diagnosing-bugs,domain-modeling,find-skills,grill-me,grill-with-docs,grilling,handoff,impeccable,implement,implement-spec,improve-codebase-architecture,pr,prototype,research,retro,setup-matt-pocock-skills,tdd,teach,to-questionnaire,to-spec,to-tickets,triage,wait-what,wayfinder,whiteboard,wizard,writing-for-agents}/**"
+    "!**/.agents/skills/{agy,whiteboard}/**"
   ],
   "subagents": {
     "disableBuiltins": true,
@@ -63,16 +64,30 @@
   "enabledModels": [
     "openai-codex/gpt-6-luna",
     "openai-codex/gpt-6.1-sol",
-    "openai-codex/gpt-5.6-sol",
     "openai-codex/gpt-6-astra",
-    "openai-codex/gpt-5.6-luna",
-    "openai-codex/gpt-6.1-terra"
+    "openai-codex/gpt-6.1-terra",
+    "openai-codex/gpt-6.2-astra",
+    "openai/gpt-4o",
+    "openai/gpt-6-cyber",
+    "openai/gpt-6.1-sol",
+    "openai/gpt-6.2-astra",
+    "openai/gpt-daybreak-blue-latest",
+    "openai/gpt-daybreak-red-latest"
   ],
   "pi-codex-fast": {
-    "enabled": false,
-    "mode": "off"
+    "enabled": true,
+    "mode": "fast"
   },
   "hideThinkingBlock": true,
   "outputPad": 0,
-  "lastChangelogVersion": "1.4.0"
+  "lastChangelogVersion": "1.7.0",
+  "extensionChangelogVersions": {
+    "{\"source\":\"../preset/packages/pi-subagents\",\"scope\":\"user\"}": "0.90.0",
+    "{\"source\":\"npm:pi-web-access@0.37.0\",\"scope\":\"user\"}": "0.37.0",
+    "{\"source\":\"npm:pi-codex-image-gen@0.1.15\",\"scope\":\"user\"}": "0.1.15",
+    "{\"source\":\"npm:pi-web-access@0.47.0\",\"scope\":\"user\"}": "0.47.0",
+    "{\"source\":\"npm:pi-codex-image-gen@0.3.1\",\"scope\":\"user\"}": "0.3.1",
+    "{\"source\":\"npm:pi-web-access@0.48.0\",\"scope\":\"user\"}": "0.48.0",
+    "{\"source\":\"npm:pi-codex-image-gen@0.3.2\",\"scope\":\"user\"}": "0.3.2"
+  }
 }

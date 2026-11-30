@@ -20,6 +20,8 @@ if ($code -eq 77 -and -not $LinksOnly) {
 if ($code -ne 0) { exit $code }
 if (-not $LinksOnly) {
     & node $entry finish
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    & node $entry launcher
     exit $LASTEXITCODE
 }
 exit 0

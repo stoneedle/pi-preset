@@ -19,22 +19,36 @@ export function context(root = repository) {
     root, home,
     agent: path.join(home, '.pi', 'agent'),
     upstreams: path.join(home, '.pi', 'upstreams'),
+    globalSkills: path.join(home, '.agents', 'skills'),
     manifest: json(path.join(root, 'preset.json')),
     settings: json(path.join(root, 'settings.json')),
   };
 }
 
+export function piPackageRoot() {
+  const globalRoot = execFileSync(process.execPath, [npmCli, 'root', '-g'], {
+    encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
+  }).trim();
+  return path.join(globalRoot, '@earendil-works', 'pi-coding-agent');
+}
+
+export function piLaunchSpec() {
+  const packageRoot = piPackageRoot();
+  const manifestFile = path.join(packageRoot, 'package.json');
+  const manifest = json(manifestFile);
+  const entry = path.join(packageRoot, typeof manifest.bin === 'string' ? manifest.bin : manifest.bin.pi);
+  return { packageRoot, entry, preload: new URL('./codemode-image-output.mjs', import.meta.url).href };
+}
+
 export async function piSdk() {
   if (!sdkPromise) {
-    const globalRoot = execFileSync(process.execPath, [npmCli, 'root', '-g'], { encoding: 'utf8' }).trim();
-    const root = path.join(globalRoot, '@earendil-works', 'pi-coding-agent');
+    const root = piPackageRoot();
     sdkPromise = import(pathToFileURL(path.join(root, 'dist', 'index.js')).href);
   }
   return sdkPromise;
 }
 
 export function prepareUpstreams(ctx) {
-  const skills = [];
   fs.mkdirSync(ctx.upstreams, { recursive: true });
   for (const [name, source] of Object.entries(ctx.manifest.upstreams)) {
     const directory = path.join(ctx.upstreams, name);
@@ -53,18 +67,10 @@ export function prepareUpstreams(ctx) {
     for (const resource of source.skills) {
       if (!fs.existsSync(path.join(directory, resource, 'SKILL.md')))
         throw new Error('上游技能不存在：' + name + '/' + resource);
-      skills.push('./' + name + '/' + resource);
+
     }
   }
-  for (const [name, tool] of Object.entries(ctx.manifest.externalTools ?? {})) {
-    if (!tool.skill) continue;
-    const directory = tool.skill.replace(/^~(?=[/\\\\])/, ctx.home);
-    if (fs.existsSync(path.join(directory, 'SKILL.md'))) skills.push(directory);
-    else console.log('可选工具未安装：' + name + '；安装入口：' + tool.homepage);
-  }
-  fs.writeFileSync(path.join(ctx.upstreams, 'package.json'), JSON.stringify({
-    name: 'pi-preset-upstreams', private: true, pi: { skills },
-  }, null, 2) + '\n');
+
 }
 
 export async function prepare(ctx) {
@@ -74,7 +80,8 @@ export async function prepare(ctx) {
     if (!source.startsWith('.')) continue;
     const directory = path.resolve(ctx.agent, source);
     if (fs.existsSync(path.join(directory, 'package-lock.json'))) {
-      command(process.execPath, [npmCli, 'ci', '--ignore-scripts', '--omit=dev', '--omit=peer', '--install-links=false', '--no-audit', '--no-fund'], directory);
+      // npm ci removes loaded dependencies first, which fails on occupied Windows directories.
+      command(process.execPath, [npmCli, 'install', '--ignore-scripts', '--omit=dev', '--omit=peer', '--install-links=false', '--no-audit', '--no-fund'], directory);
     }
   }
   const { DefaultPackageManager, SettingsManager } = await piSdk();
@@ -125,6 +132,43 @@ export function linkPlan(ctx) {
   });
 }
 
+function skillSources(ctx) {
+  const sources = new Map();
+  for (const [upstream, source] of Object.entries(ctx.manifest.upstreams)) {
+    for (const resource of source.skills)
+      sources.set(path.basename(resource), path.join(ctx.upstreams, upstream, resource));
+  }
+  const local = path.join(ctx.root, 'skills');
+  for (const name of fs.existsSync(local) ? fs.readdirSync(local) : []) {
+    if (fs.existsSync(path.join(local, name, 'SKILL.md'))) sources.set(name, path.join(local, name));
+  }
+  for (const [name, tool] of Object.entries(ctx.manifest.externalTools ?? {})) {
+    if (!tool.skill) continue;
+    const source = tool.skill.replace(/^~(?=[/\\])/, ctx.home);
+    if (fs.existsSync(path.join(source, 'SKILL.md')) && !sources.has(name)) sources.set(name, source);
+  }
+  return sources;
+}
+
+const lstat = file => fs.lstatSync(file, { throwIfNoEntry: false });
+const isLinkTo = (destination, source) =>
+  Boolean(lstat(destination)?.isSymbolicLink() && fs.existsSync(destination) && canonical(destination) === canonical(source));
+
+function skillLinkPlan(ctx, migrateSkills) {
+  const links = [];
+  for (const [name, source] of skillSources(ctx)) {
+    if (!fs.existsSync(path.join(source, 'SKILL.md'))) throw new Error('技能来源未准备：' + source);
+    const destination = path.join(ctx.globalSkills, name);
+    if (isLinkTo(destination, source)) continue;
+    const existing = lstat(destination);
+    if (existing && (!migrateSkills || !existing.isDirectory() || existing.isSymbolicLink()))
+      throw new Error('全局技能已有其他内容：' + destination + '；确认迁移后用 link --migrate-skills 保留旧副本。');
+    links.push({ source, destination, archive: Boolean(existing) });
+  }
+  const legacy = path.join(ctx.agent, 'skills');
+  return { links, legacy: isLinkTo(legacy, path.join(ctx.root, 'skills')) ? legacy : null };
+}
+
 function requireFileLinks() {
   const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-preset-link-'));
   try {
@@ -137,8 +181,9 @@ function requireFileLinks() {
   } finally { fs.rmSync(temporary, { recursive: true, force: true }); }
 }
 
-export function linkPreset(ctx) {
+export function linkPreset(ctx, { migrateSkills = false } = {}) {
   const plan = linkPlan(ctx);
+  const { links, legacy } = skillLinkPlan(ctx, migrateSkills);
   if (plan.some(entry => !entry.directory && !entry.ready)) requireFileLinks();
   for (const entry of plan) {
     if (entry.ready) continue;
@@ -147,9 +192,41 @@ export function linkPreset(ctx) {
     fs.symlinkSync(entry.source, entry.destination, entry.directory ? 'junction' : 'file');
     console.log(entry.destination + ' -> ' + entry.source);
   }
+  fs.mkdirSync(ctx.globalSkills, { recursive: true });
+  let archive;
+  for (const { source, destination, archive: moveOld } of links) {
+    fs.mkdirSync(path.dirname(destination), { recursive: true });
+    if (moveOld) {
+      archive ??= fs.mkdtempSync(path.join(ctx.home, '.pi', 'old-global-skills-'));
+      fs.renameSync(destination, path.join(archive, path.basename(destination)));
+      console.log('已保留旧技能副本：' + path.join(archive, path.basename(destination)));
+    }
+    fs.symlinkSync(source, destination, 'junction');
+    console.log(destination + ' -> ' + source);
+  }
+  if (legacy) fs.unlinkSync(legacy);
+}
+
+export function configureLauncher(ctx) {
+  checkLinks(ctx);
+  const bin = path.join(ctx.home, '.pi', 'bin');
+  command('powershell.exe', ['-NoProfile', '-Command', `
+    $ErrorActionPreference = 'Stop'
+    $bin = '${bin.replaceAll("'", "''")}'
+    $current = [Environment]::GetEnvironmentVariable('Path', 'User')
+    $parts = @($current -split ';' | Where-Object { $_ -and $_.TrimEnd('\\') -ine $bin.TrimEnd('\\') })
+    [Environment]::SetEnvironmentVariable('Path', (@($bin) + $parts -join ';'), 'User')
+  `], ctx.root);
+  console.log('Pi 启动入口已加入用户 PATH：' + bin + '；请重新打开终端程序。');
 }
 
 export function checkLinks(ctx) {
+  for (const [name, source] of skillSources(ctx)) {
+    const destination = path.join(ctx.globalSkills, name);
+    if (!isLinkTo(destination, source)) throw new Error('未连接到全局技能入口：' + destination);
+  }
+  if (isLinkTo(path.join(ctx.agent, 'skills'), path.join(ctx.root, 'skills')))
+    throw new Error('旧 Pi 技能入口仍存在；运行 setup.mjs link');
   for (const [relative, target] of Object.entries(ctx.manifest.links)) {
     const destination = path.join(ctx.agent, relative);
     if (!fs.lstatSync(destination).isSymbolicLink() || canonical(destination) !== canonical(path.join(ctx.root, target)))
@@ -159,8 +236,26 @@ export function checkLinks(ctx) {
 
 export async function finish(ctx) {
   command(process.execPath, [path.join(ctx.root, 'packages/pi-web/scripts/enable-fast-state.mjs'), '--apply'], ctx.root);
-  command(process.execPath, [path.join(ctx.root, 'packages/pi-web/scripts/run-lifecycle.mjs'), 'install'], ctx.root);
+  execFileSync(process.execPath, [path.join(ctx.root, 'packages/pi-web/scripts/run-lifecycle.mjs'), 'install'], {
+    cwd: ctx.root, stdio: 'inherit',
+    env: { ...process.env, PI_WEB_PI_PRESET: path.join(ctx.root, 'scripts/preset.mjs') },
+  });
   await check(ctx);
+}
+
+// Validate the runtime spelling, not realpath(file): resolving first would hide junction escapes.
+export function checkDocumentLinks(files, home) {
+  for (const file of files) {
+    const text = fs.readFileSync(file, 'utf8').replace(/^\s*(```|~~~)[\s\S]*?^\s*\1.*$/gm, '');
+    const links = [...text.matchAll(/\[[^\]\n]*\]\(([^\s)]+)\)/g)].map(match => match[1]);
+    const pointers = [...text.matchAll(/`(~\/\.pi\/preset\/[^`\n]+\.md)`/g)].map(match => match[1]);
+    for (const link of [...links, ...pointers]) {
+      if (/^(?:[a-z][a-z\d+.-]*:|\/|#)/i.test(link)) continue;
+      const target = decodeURIComponent(link.split('#')[0]);
+      const resolved = target.startsWith('~/') ? path.resolve(home, target.slice(2)) : path.resolve(path.dirname(file), target);
+      if (!fs.existsSync(resolved)) throw new Error(`文档断链：${file} -> ${link}（${resolved}）`);
+    }
+  }
 }
 
 export async function check(ctx) {
@@ -176,16 +271,25 @@ export async function check(ctx) {
   const diagnostics = loader.getSkills().diagnostics;
   if (errors.length || diagnostics.length) throw new Error(JSON.stringify({ errors, diagnostics }, null, 2));
   const loaded = new Set(loader.getSkills().skills.map(skill => canonical(skill.filePath)));
-  const expected = [];
-  for (const [name, source] of Object.entries(ctx.manifest.upstreams))
-    for (const resource of source.skills) expected.push(path.join(ctx.upstreams, name, resource, 'SKILL.md'));
-  for (const relative of inventory(path.join(ctx.root, 'skills')).keys())
-    if (path.basename(relative) === 'SKILL.md') expected.push(path.join(ctx.root, 'skills', relative));
-  for (const tool of Object.values(ctx.manifest.externalTools ?? {})) {
-    if (!tool.skill) continue;
-    const file = path.join(tool.skill.replace(/^~(?=[/\\\\])/, ctx.home), 'SKILL.md');
-    if (fs.existsSync(file)) expected.push(file);
+  for (const source of skillSources(ctx).values()) {
+    const file = path.join(source, 'SKILL.md');
+    if (!loaded.has(canonical(file))) throw new Error('声明的技能未加载：' + file);
   }
-  for (const file of expected) if (!loaded.has(canonical(file))) throw new Error('声明的技能未加载：' + file);
-  console.log('链接与 Pi 资源加载正常；技能数量：' + loader.getSkills().skills.length);
+  const documents = [path.join(ctx.agent, 'APPEND_SYSTEM.md')];
+  const addReferences = directory => {
+    if (fs.existsSync(directory))
+      for (const file of inventory(directory).keys())
+        if (file.endsWith('.md')) documents.push(path.join(directory, file));
+  };
+  addReferences(path.join(ctx.root, 'references'));
+  for (const skill of loader.getSkills().skills) {
+    if (!canonical(skill.filePath).startsWith(canonical(ctx.root) + path.sep)) continue;
+    documents.push(skill.filePath);
+    addReferences(path.join(path.dirname(skill.filePath), 'references'));
+  }
+  checkDocumentLinks(documents, ctx.home);
+  if (ctx.manifest.links['../bin']) {
+    command(process.execPath, [path.join(ctx.root, 'scripts/pi.mjs'), '--version'], ctx.root);
+  }
+  console.log('链接、文档路径、Pi 资源与启动入口正常；技能数量：' + loader.getSkills().skills.length);
 }

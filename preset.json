@@ -1,11 +1,11 @@
 {
   "links": {
+    "../bin": "bin",
     "APPEND_SYSTEM.md": "APPEND_SYSTEM.md",
+    "model-system-prompt": "model-system-prompt",
     "settings.json": "settings.json",
     "keybindings.json": "keybindings.json",
     "agents": "agents",
-    "references": "references",
-    "skills": "skills",
     "extensions/subagent/config.json": "plugin-config/subagent.json",
     "extensions/codex-image-gen.json": "plugin-config/codex-image-gen.json",
     "extension-data/pi-title-glyphs/config.json": "plugin-config/pi-title-glyphs.json"
@@ -13,12 +13,11 @@
   "upstreams": {
     "matt-skills": {
       "url": "https://github.com/mattpocock/skills.git",
-      "commit": "b0618bc436ad893b3c5e84e55fba86586d34a404",
+      "commit": "bbadaa631c37af594e5a05c9cefacd9956136b18",
       "skills": [
         "skills/engineering/ask-matt",
         "skills/engineering/code-review",
         "skills/engineering/codebase-design",
-        "skills/engineering/diagnosing-bugs",
         "skills/engineering/domain-modeling",
         "skills/engineering/grill-with-docs",
         "skills/engineering/implement",
@@ -30,13 +29,21 @@
         "skills/engineering/triage",
         "skills/engineering/wayfinder",
         "skills/productivity/grill-me",
-        "skills/productivity/grilling",
         "skills/productivity/handoff",
         "skills/productivity/teach",
         "skills/productivity/to-questionnaire",
         "skills/productivity/wait-what",
-        "skills/engineering/implement-spec",
         "skills/engineering/retro"
+      ]
+    },
+    "pstack": {
+      "url": "https://github.com/cursor/plugins.git",
+      "commit": "41e400932eca14f289e7db717a70455256b6d388",
+      "skills": [
+        "pstack/skills/reframe",
+        "pstack/skills/sharpen",
+        "pstack/skills/correct",
+        "pstack/skills/reflect"
       ]
     },
     "find-skills": {
@@ -46,9 +53,16 @@
         "skills/find-skills"
       ]
     },
+    "playwright-cli": {
+      "url": "https://github.com/microsoft/playwright-cli.git",
+      "commit": "c872a33cec77fa03c28fa7c6d1ad99d15d04ce42",
+      "skills": [
+        "skills/playwright-cli"
+      ]
+    },
     "impeccable": {
       "url": "https://github.com/pbakaus/impeccable.git",
-      "commit": "aeeb3d8c30b5f95aeeb3e893b0f1a308af8fdb8f",
+      "commit": "2fc5e1459efbbf06d92c7306517c286bf12490cf",
       "skills": [
         ".pi/skills/impeccable"
       ]
