@@ -3,6 +3,7 @@ __pycache__/
 *.pyc
 *.sqlite
 *.sqlite-*
+/skills/hussar-success-notice/jrebel/
 .env
 .env.*
 .DS_Store

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Hussar 本地服务"
+  short_description: "启动、应用改动、重启或停止本地前后端服务"
+  default_prompt: "Use $hussar-success-notice. Run its dev.py from the current project with only the intended action; wait for final JSON."

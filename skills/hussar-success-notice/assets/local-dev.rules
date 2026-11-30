@@ -1,0 +1,24 @@
+# An argv prefix rule cannot verify the working directory of this command.
+SKILL_DIR = "__SKILL_DIR__"
+DEV = SKILL_DIR + "/scripts/dev.py"
+
+prefix_rule(
+    pattern = ["python", DEV],
+    decision = "prompt",
+    justification = "Verify the working directory before executing this Hussar command outside the sandbox.",
+    match = [
+        'python "' + DEV + '" ensure backend',
+        'python "' + DEV + '" apply backend',
+        'python "' + DEV + '" restart backend',
+        'python "' + DEV + '" stop backend',
+    ],
+    not_match = ['python another-script.py ensure backend'],
+)
+
+prefix_rule(
+    pattern = ["python", DEV, ["_operate", "_serve"]],
+    decision = "forbidden",
+    justification = "Private workers are started by the controller, not invoked directly.",
+    match = ['python "' + DEV + '" _serve backend example'],
+    not_match = ['python "' + DEV + '" ensure backend'],
+)

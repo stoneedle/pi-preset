@@ -1,0 +1,730 @@
+{
+  "adapter": "GodAxe designer 3.10.1",
+  "namespace": "com.jxdinfo.elncomponent",
+  "usage": "属性名索引，不是完整原生节点；新环境从当前已加载组件工厂或原生草稿取得默认值。面板可见性随上下文与配置变化。",
+  "components": {
+    "JXDElDateTimePicker": {
+      "label": "日期选择",
+      "props": [
+        "placeholder",
+        "isReadonly",
+        "format",
+        "select",
+        "valueType",
+        "readonly",
+        "disabled",
+        "isShadow",
+        "isBorder",
+        "isBorderRadius",
+        "isPlaceholderFontSize",
+        "isRange",
+        "startPlaceholder",
+        "endPlaceholder",
+        "rangeSeparator",
+        "linkPanels",
+        "formula",
+        "markertypeFormula",
+        "displayMode",
+        "disableFillZero",
+        "groupTag",
+        "customGroupTag"
+      ],
+      "selectedDefaults": {
+        "isReadonly": false,
+        "format": "yyyy-MM-dd",
+        "select": "yyyy-MM-dd",
+        "valueType": "date",
+        "isRange": false,
+        "displayMode": "form"
+      }
+    },
+    "JXDElInput": {
+      "label": "单行文本",
+      "props": [
+        "placeholder",
+        "isExperimentResult",
+        "isReadonly",
+        "editableAfterSubmit",
+        "dataType",
+        "showPositiveNegative",
+        "scientificFormat",
+        "scientificFormatSwitch",
+        "minValueSwitch",
+        "minValue",
+        "maxValueSwitch",
+        "maxValue",
+        "maxlengthSwitch",
+        "maxlength",
+        "decimalSizeSwitch",
+        "decimalSize",
+        "roundOffSwitch",
+        "roundOff",
+        "significant",
+        "formula",
+        "markertypeFormula",
+        "indicatorId",
+        "customName",
+        "defaultValue",
+        "displayMode",
+        "required",
+        "regularExpression",
+        "reminderInformation",
+        "groupTag",
+        "customGroupTag"
+      ],
+      "selectedDefaults": {
+        "isReadonly": false,
+        "dataType": "text",
+        "defaultValue": "",
+        "displayMode": "form",
+        "required": false
+      }
+    },
+    "StepPageNumber": {
+      "label": "页码",
+      "props": [
+        "pageNumber"
+      ],
+      "selectedDefaults": {}
+    },
+    "JXDElRadioGroup": {
+      "label": "单选框组",
+      "props": [
+        "options",
+        "defaultValue",
+        "isExperimentResult",
+        "customName",
+        "formula",
+        "markertypeFormula",
+        "displayMode",
+        "isReadonly",
+        "optionVerticalArrange",
+        "groupTag",
+        "customGroupTag",
+        "limitOption"
+      ],
+      "selectedDefaults": {
+        "defaultValue": "",
+        "displayMode": "form",
+        "isReadonly": false
+      }
+    },
+    "JXDElSelect": {
+      "label": "下拉框",
+      "props": [
+        "insertIntoBody",
+        "customLabel",
+        "customValue",
+        "placeholder",
+        "disabled",
+        "isShadow",
+        "isBorder",
+        "isBorderRadios",
+        "default",
+        "options",
+        "selectType",
+        "isPlaceholderFontSize",
+        "loading",
+        "loadingText",
+        "isClearable"
+      ],
+      "selectedDefaults": {}
+    },
+    "JXDElTextArea": {
+      "label": "多行文本",
+      "props": [
+        "placeholder",
+        "readonly",
+        "isShadow",
+        "isBorder",
+        "isBorderRadius",
+        "isPlaceholderFontSize",
+        "autosize",
+        "minRows"
+      ],
+      "selectedDefaults": {}
+    },
+    "JXDElH1": {
+      "label": "标题",
+      "props": [
+        "text",
+        "titleLevel",
+        "numberOrNot",
+        "calibrationItems",
+        "isShadow",
+        "isBorder",
+        "isBorderRadios",
+        "editableInfo",
+        "oldText"
+      ],
+      "selectedDefaults": {
+        "titleLevel": "1",
+        "numberOrNot": true
+      }
+    },
+    "Format": {
+      "label": "文本",
+      "props": [
+        "isShear",
+        "text",
+        "textOld",
+        "iconClassName",
+        "disabled",
+        "numberFmt",
+        "dateFmt",
+        "hidden",
+        "isBorder",
+        "isBorderRadius",
+        "isShadow",
+        "customName",
+        "oldText"
+      ],
+      "selectedDefaults": {
+        "isShear": true
+      }
+    },
+    "JXDElHorizonContainer": {
+      "label": "页眉",
+      "props": [
+        "itemGap",
+        "itemList",
+        "isShadow",
+        "isBorder",
+        "isBorderRadius"
+      ],
+      "selectedDefaults": {}
+    },
+    "JXDElHorizonContainerFix": {
+      "label": "横向固定布局",
+      "props": [
+        "itemList",
+        "isShadow",
+        "isBorder",
+        "isBorderRadius"
+      ],
+      "selectedDefaults": {}
+    },
+    "JXDElVerticalContainer": {
+      "label": "容器",
+      "props": [
+        "itemGap",
+        "slot",
+        "isShadow",
+        "isBorder",
+        "isBorderRadius",
+        "containerHiddenCondition",
+        "indicatorId",
+        "customName",
+        "hidden",
+        "description",
+        "isCollapsed",
+        "showTitle"
+      ],
+      "selectedDefaults": {}
+    },
+    "JXDElVerticalContainerFix": {
+      "label": "纵向固定布局",
+      "props": [
+        "itemList",
+        "isShadow",
+        "isBorder",
+        "isBorderRadius"
+      ],
+      "selectedDefaults": {}
+    },
+    "JXDElImage": {
+      "label": "图片",
+      "props": [
+        "isCommShadow",
+        "isCommBorder",
+        "isCommBorderRadius",
+        "disabled",
+        "hidden",
+        "isShadow",
+        "backgroundImage",
+        "backgroundRepeat",
+        "backgroundPosition",
+        "backgroundSize",
+        "backgroundImageBack",
+        "isBorder",
+        "isBorderRadius"
+      ],
+      "selectedDefaults": {
+        "backgroundImage": "none",
+        "backgroundSize": "auto"
+      }
+    },
+    "JXDElImageUpload": {
+      "label": "图片",
+      "props": [
+        "customName",
+        "isReadonly",
+        "required",
+        "groupTag",
+        "customGroupTag",
+        "maximumNumber",
+        "backgroundSize"
+      ],
+      "selectedDefaults": {
+        "isReadonly": false,
+        "required": false,
+        "maximumNumber": "1",
+        "backgroundSize": ""
+      }
+    },
+    "JXDElCheckBoxGroup": {
+      "label": "复选框组",
+      "props": [
+        "options",
+        "isExperimentResult",
+        "customName",
+        "defaultValues",
+        "displayType",
+        "placeholder",
+        "disabled",
+        "defaultValue",
+        "displayMode",
+        "isReadonly",
+        "optionVerticalArrange",
+        "groupTag",
+        "customGroupTag",
+        "limitOption"
+      ],
+      "selectedDefaults": {
+        "defaultValues": [],
+        "defaultValue": "",
+        "displayMode": "form",
+        "isReadonly": false
+      }
+    },
+    "JXDElCheckBox": {
+      "label": "复选框",
+      "props": [
+        "label",
+        "value",
+        "disabled",
+        "isShadow"
+      ],
+      "selectedDefaults": {}
+    },
+    "JXDElMultiChoice": {
+      "label": "多选框",
+      "props": [
+        "disabled",
+        "component_cols",
+        "isShadow",
+        "isBorder",
+        "isBorderRadius",
+        "options"
+      ],
+      "selectedDefaults": {}
+    },
+    "JXDElRichTxtStepper": {
+      "label": "步骤",
+      "props": [
+        "customName",
+        "text",
+        "iconClassName",
+        "isRightActive",
+        "isShadow",
+        "isBorderRadius",
+        "isBorder",
+        "pasteMode",
+        "indexCodeType",
+        "replaceCharArr",
+        "repeatSteps",
+        "checkBoxReplaceRule",
+        "stepperEnableCondition",
+        "editableInfo",
+        "remark",
+        "required",
+        "hidden",
+        "isHeaderComp",
+        "isFooterComp",
+        "borderStyle"
+      ],
+      "selectedDefaults": {
+        "pasteMode": "wps",
+        "indexCodeType": "num",
+        "required": false
+      }
+    },
+    "JXDElAttachmentInput": {
+      "label": "附件",
+      "props": [
+        "select",
+        "readonly",
+        "disabled",
+        "isShadow",
+        "isBorder",
+        "isBorderRadius",
+        "isReadonly",
+        "default",
+        "isPlaceholderFontSize",
+        "customName",
+        "displayMode",
+        "groupTag",
+        "customGroupTag"
+      ],
+      "selectedDefaults": {
+        "select": "text",
+        "isReadonly": false,
+        "displayMode": "form"
+      }
+    },
+    "JXDElSignatureInput": {
+      "label": "签名",
+      "props": [
+        "placeholder",
+        "isExperimentResult",
+        "isReadonly",
+        "indicatorId",
+        "customName",
+        "defaultValue",
+        "displayMode",
+        "groupTag",
+        "customGroupTag"
+      ],
+      "selectedDefaults": {
+        "isReadonly": false,
+        "defaultValue": "",
+        "displayMode": "form"
+      }
+    },
+    "JXDElCustomTable": {
+      "label": "自定义表格",
+      "props": [
+        "indicatorId",
+        "customName",
+        "required",
+        "tableType",
+        "editableInfo",
+        "remark",
+        "tableData",
+        "ContentHeight",
+        "editable",
+        "selectedRows",
+        "stripe",
+        "borderStyle",
+        "showSelection",
+        "showIndex",
+        "rowSummary",
+        "columnSummary",
+        "isSortOverall",
+        "total",
+        "jumper",
+        "eachPageDisplay",
+        "pageSize",
+        "getTBodyEvenRowBgColor",
+        "getTBodyBorderColor",
+        "disabled",
+        "headerIcon",
+        "isRadio",
+        "crossPageSelect",
+        "isShadow",
+        "isBorderRadius",
+        "isBorders",
+        "isCommonInputShadow",
+        "isCommonInputBorderRadius",
+        "isInputBorderRadius",
+        "isNumberBorderRadius",
+        "isDateBorderRadius",
+        "isCommonBorderRadius",
+        "isBorder",
+        "isCommonBorder",
+        "tableHeight",
+        "tablePage",
+        "layouts"
+      ],
+      "selectedDefaults": {
+        "required": false,
+        "tableType": ""
+      }
+    },
+    "JXDElConsumablesTable": {
+      "label": "耗材表格",
+      "props": [
+        "selectedRows",
+        "tableData",
+        "editable",
+        "stripe",
+        "borderStyle",
+        "showSelection",
+        "showIndex",
+        "rowSummary",
+        "columnSummary",
+        "isSortOverall",
+        "total",
+        "jumper",
+        "eachPageDisplay",
+        "pageSize",
+        "getTBodyEvenRowBgColor",
+        "getTBodyBorderColor",
+        "disabled",
+        "headerIcon",
+        "isRadio",
+        "crossPageSelect",
+        "isShadow",
+        "isBorderRadius",
+        "isBorders",
+        "isCommonInputShadow",
+        "isCommonInputBorderRadius",
+        "isInputBorderRadius",
+        "isNumberBorderRadius",
+        "isDateBorderRadius",
+        "isCommonBorderRadius",
+        "isBorder",
+        "isCommonBorder",
+        "tableHeight",
+        "tablePage",
+        "layouts"
+      ],
+      "selectedDefaults": {}
+    },
+    "JXDElEquipTable": {
+      "label": "设备表格",
+      "props": [
+        "required",
+        "editableInfo",
+        "remark",
+        "selectedRows",
+        "tableType",
+        "tableData",
+        "ContentHeight",
+        "editable",
+        "stripe",
+        "borderStyle",
+        "showSelection",
+        "showIndex",
+        "rowSummary",
+        "columnSummary",
+        "isSortOverall",
+        "total",
+        "jumper",
+        "eachPageDisplay",
+        "pageSize",
+        "getTBodyEvenRowBgColor",
+        "getTBodyBorderColor",
+        "disabled",
+        "headerIcon",
+        "isRadio",
+        "crossPageSelect",
+        "isShadow",
+        "isBorderRadius",
+        "isBorders",
+        "isCommonInputShadow",
+        "isCommonInputBorderRadius",
+        "isInputBorderRadius",
+        "isNumberBorderRadius",
+        "isDateBorderRadius",
+        "isCommonBorderRadius",
+        "isBorder",
+        "isCommonBorder",
+        "tableHeight",
+        "tablePage",
+        "layouts"
+      ],
+      "selectedDefaults": {
+        "required": false,
+        "tableType": "equip"
+      }
+    },
+    "JXDElProcedureDocument": {
+      "label": "检验依据",
+      "props": [
+        "isShear",
+        "iconClassName",
+        "disabled",
+        "hidden",
+        "isBorder",
+        "isBorderRadius",
+        "isShadow",
+        "tableData",
+        "selectedRows"
+      ],
+      "selectedDefaults": {
+        "isShear": true
+      }
+    },
+    "JXDElQualityStandard": {
+      "label": "质量标准",
+      "props": [
+        "isShear",
+        "iconClassName",
+        "disabled",
+        "hidden",
+        "isBorder",
+        "isBorderRadius",
+        "isShadow",
+        "tableData",
+        "selectedRows"
+      ],
+      "selectedDefaults": {
+        "isShear": true
+      }
+    },
+    "LuckySheet": {
+      "label": "在线表格",
+      "props": [
+        "required",
+        "editableInfo"
+      ],
+      "selectedDefaults": {
+        "required": false
+      }
+    },
+    "EditGrid": {
+      "label": "多维表格",
+      "props": [
+        "customName",
+        "editableInfo",
+        "columnDefs",
+        "opt_cols",
+        "rowData",
+        "group",
+        "enableStatisticalRow",
+        "statisticalRules",
+        "remark",
+        "required",
+        "passOrNot",
+        "regularExpression",
+        "reminderInformation",
+        "customButtons",
+        "borderHidden",
+        "showAddNewRow",
+        "enableMultiSelect"
+      ],
+      "selectedDefaults": {
+        "required": false,
+        "showAddNewRow": true,
+        "enableMultiSelect": false
+      }
+    },
+    "EditGridPro": {
+      "label": "多维表格",
+      "props": [
+        "customName",
+        "editableInfo",
+        "columnDefs",
+        "opt_cols",
+        "rowData",
+        "group",
+        "enableStatisticalRow",
+        "statisticalRules",
+        "remark",
+        "required",
+        "passOrNot",
+        "regularExpression",
+        "reminderInformation",
+        "customButtons",
+        "borderHidden",
+        "showAddNewRow",
+        "enableMultiSelect",
+        "isAnalysisItemInRow"
+      ],
+      "selectedDefaults": {
+        "required": false,
+        "showAddNewRow": true,
+        "enableMultiSelect": false,
+        "isAnalysisItemInRow": true
+      }
+    },
+    "ChemicalAnalysis": {
+      "label": "化学分析表格",
+      "props": [
+        "customName",
+        "editableInfo",
+        "columnDefs",
+        "opt_cols",
+        "rowData",
+        "remark",
+        "required",
+        "passOrNot",
+        "regularExpression",
+        "reminderInformation"
+      ],
+      "selectedDefaults": {
+        "required": false
+      }
+    },
+    "JXDELNKetcherEditor": {
+      "label": "化学编辑器",
+      "props": [
+        "imageInfo",
+        "smile",
+        "required",
+        "showGeneralRoute",
+        "showReactant",
+        "showSolvent",
+        "showCondition",
+        "showProduct",
+        "reactantColumn",
+        "solventColumn",
+        "conditionColumn",
+        "productColumn",
+        "indicatorId",
+        "customName"
+      ],
+      "selectedDefaults": {
+        "required": false
+      }
+    },
+    "MultiPicture": {
+      "label": "多图片上传",
+      "props": [
+        "customName",
+        "editableInfo",
+        "remark",
+        "required",
+        "rowList",
+        "imageWidth",
+        "imageHeight",
+        "customDescRow",
+        "descRowPosition",
+        "descRowContent",
+        "rowImageCount",
+        "backgroundSize"
+      ],
+      "selectedDefaults": {
+        "required": false,
+        "imageWidth": 100,
+        "imageHeight": 100,
+        "rowImageCount": 2,
+        "backgroundSize": ""
+      }
+    },
+    "PageBreak": {
+      "label": "分页符",
+      "props": [
+        "customName",
+        "editableInfo"
+      ],
+      "selectedDefaults": {}
+    },
+    "Chart": {
+      "label": "图表",
+      "props": [
+        "calibrationItems",
+        "isShadow",
+        "isBorder",
+        "isBorderRadios",
+        "editableInfo",
+        "chartOptions",
+        "remark"
+      ],
+      "selectedDefaults": {}
+    },
+    "Report": {
+      "label": "报表",
+      "props": [
+        "customName",
+        "indicatorId",
+        "reportId",
+        "coverImage",
+        "updateTimestamp",
+        "editableInfo"
+      ],
+      "selectedDefaults": {}
+    }
+  }
+}
