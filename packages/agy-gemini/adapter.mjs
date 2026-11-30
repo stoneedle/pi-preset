@@ -7,7 +7,7 @@ import { isDeepStrictEqual } from 'node:util';
 import Ajv2020 from 'ajv/dist/2020.js';
 import { ExternalJobProviderError } from 'pi-subagents/external-job-provider';
 
-export const DEFAULT_MODEL = 'gemini-3.8-flash-high';
+export const DEFAULT_MODEL = 'gemini-4-hydrogen-xhigh';
 const fail = (code, message) => { throw new ExternalJobProviderError(message, { code }); };
 function compileSchema(schema) {
   const ajv = new Ajv2020({ strict: false, allErrors: true });

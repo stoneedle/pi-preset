@@ -11,7 +11,7 @@ import { getExternalJobProvider, registerExternalJobProvider } from '../packages
 import { FolioReviewJobs } from '../skills/folio/scripts/review-job.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const reference = join(root, 'references', 'frontend-collaboration');
+const reference = join(root, 'skills', 'folio', 'references');
 const read = (path: string) => readFileSync(path, 'utf8').trim();
 const roles = { design: 'folio-designer', review: 'folio-reviewer' } as const;
 type Phase = keyof typeof roles;
@@ -22,7 +22,7 @@ function existingFile(path: string, cwd: string) {
   return file;
 }
 
-function principleSources(projectRoot: string, files: string[], extra: string[]) {
+function principleSources(projectRoot: string, files: string[], extra: string[], phase: Phase) {
   const directories = new Set([projectRoot]);
   for (const file of files) {
     let directory = dirname(file);
@@ -34,8 +34,9 @@ function principleSources(projectRoot: string, files: string[], extra: string[])
       directory = dirname(directory);
     }
   }
+  const names = ['AGENTS.md', 'DESIGN.md', ...(phase === 'review' ? ['CODING_STANDARDS.md', 'CONTRIBUTING.md'] : [])];
   const projectFiles = [...directories].sort((a, b) => a.length - b.length).flatMap(directory =>
-    ['AGENTS.md', 'DESIGN.md'].map(name => join(directory, name)).filter(file => existsSync(file) && statSync(file).isFile()));
+    names.map(name => join(directory, name)).filter(file => existsSync(file) && statSync(file).isFile()));
   return [...new Set([join(root, 'references', 'frontend-principles.md'), join(reference, 'taste.md'), join(reference, 'visual-baseline.md'), ...projectFiles, ...extra].map(file => realpathSync(file)))];
 }
 
@@ -83,12 +84,12 @@ export default function folio(pi: ExtensionAPI) {
 
   pi.registerTool({
     name: 'folio_handoff', label: 'Folio', exposure: 'deferred', executionMode: 'sequential',
-    description: '向 Gemini 交接设计，或对正式实现做一次 fresh 盲读视觉底线审阅（完全不审行为）。自动收集规范；设计与审阅均自由表达，原稿或产物链接由现有 runner 保存。返回后台 run，接单不等于完成。',
+    description: '向 Gemini 交接设计，或对正式实现做一次 fresh 全面 UI/UX 审阅。先盲读截图，再结合源码与交互检查方案、文案、动效、视觉及 coding standards；不裁定业务规则。自动收集规范，原稿由现有 runner 保存；返回后台 run，接单不等于完成。',
     parameters: Type.Object({
       phase: StringEnum(['design', 'review'] as const),
-      brief: Type.String({ description: '本次页面目标、用户原话与有效决定、必要事实；审阅时附已有自测结果及未验证范围。' }),
-      materials: Type.Optional(Type.Array(Type.String(), { description: '现有设计稿、项目规范、代码或操作记录的文件路径；直接引用，无需重写材料包。' })),
-      principles: Type.Optional(Type.Array(Type.String(), { description: '额外适用的原则／组件约定文件。全局原则、共同品味及项目沿途的 AGENTS.md／DESIGN.md 自动附上。' })),
+      brief: Type.String({ description: '本次页面目标、用户原话与有效决定、必要事实；审阅时附运行与交互入口、已有自测结果及未验证范围。' }),
+      materials: Type.Optional(Type.Array(Type.String(), { description: '现有设计稿、项目规范、源码、交互记录或检查结果的文件路径；直接引用，无需重写材料包。' })),
+      principles: Type.Optional(Type.Array(Type.String(), { description: '额外适用的规范文件。自动附上全局原则、品味及项目沿途的 AGENTS.md／DESIGN.md；review 另附 CODING_STANDARDS.md／CONTRIBUTING.md。' })),
       implementation: Type.Optional(Type.String({ description: 'review 必填：已实现的正式页面入口源码文件。原型与生成图不属于正式实现。' })),
       screenshots: Type.Optional(Type.Array(Type.String(), { description: 'review 必填：你自测时保存的实际页面截图路径，沿用原位置；不传 imagegen 图片。' })),
       projectRoot: Type.Optional(Type.String({ description: '项目目录，默认当前工作目录；文件相对路径均以此解析。' })),
@@ -106,7 +107,7 @@ export default function folio(pi: ExtensionAPI) {
       if (phase === 'review' && (!implementation || !screenshots.length)) throw new Error('正式界面审阅需要 implementation 与实际页面 screenshots；原型和生成图直接交用户。');
       if (screenshots.some(path => !/\.(png|jpe?g|webp|gif|bmp)$/i.test(path))) throw new Error('screenshots 须为实际页面图片文件。');
       const sources = principleSources(projectRoot, [...materials, ...(implementation ? [implementation] : [])],
-        (args.principles ?? []).map(path => existingFile(path, projectRoot)));
+        (args.principles ?? []).map(path => existingFile(path, projectRoot)), phase);
       const directory = join(tmpdir(), 'pi-folio', ctx.sessionManager.getSessionId());
       const reviewKey = createHash('sha256').update(implementation ?? '').digest('hex');
       const marker = join(directory, `${reviewKey}.review.json`);

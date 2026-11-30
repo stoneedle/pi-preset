@@ -20,7 +20,7 @@ subagent({ action: "stop", id: "<正在运行的 runId>" })
 
 完成通知在 `results[0].output` 中提供去除首尾空白的回复，`results[0].externalJob.resultArtifactPath` 指向逐字保留的原始文件。交付 Gemini 正文时读取原始 artifact，主代理负责事实查证、工程落地与忠实搬运，不承担创作审批。同一设计问题或正文沿原任务续聊；较长材料在 task 中提供允许读取的文件路径。
 
-默认模型来自 `adapter.mjs` 的 `DEFAULT_MODEL`，为 **gemini-3.8-flash-high**。角色的 `runner.options` 管理订阅模型、可选 JSON Schema 与执行超时；续聊保留原模型、工作目录和输出契约。Pi 主模型由 Pi 的配置管理。
+默认模型来自 `adapter.mjs` 的 `DEFAULT_MODEL`，为 **gemini-4-hydrogen-xhigh**。角色的 `runner.options` 管理订阅模型、可选 JSON Schema 与执行超时；续聊保留原模型、工作目录和输出契约。Pi 主模型由 Pi 的配置管理。
 
 ## 身份与提示注入
 

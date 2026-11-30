@@ -47,10 +47,11 @@ export default function impeccableAgents(pi: ExtensionAPI) {
         name: 'impeccable-asset-producer',
         definition: {
           description: 'Impeccable 素材生产：按方向卡或已批准设计稿组织生图提示、生成并检查真实素材。技能契约自动注入；交付图片与提示侧车，不修改页面或设计规格。',
-          systemPrompt: rolePrompt('asset-producer', 'Asset Producer'),
+          systemPrompt: rolePrompt('asset-producer', 'Asset Producer') +
+            `\n\nBefore generating images, read ${join(getAgentDir(), 'npm', 'node_modules', 'pi-codex-image-gen', 'skills', 'imagegen', 'SKILL.md')} for the Pi tool, billing, save and recovery contract, including any API fallback.`,
           acceptanceRole: 'writer',
           inheritProjectContext: true,
-          tools: ['read', 'bash', 'write', 'grep', 'find', 'ls', 'codex_generate_image'],
+          tools: ['read', 'bash', 'write', 'grep', 'find', 'ls', 'codex_generate_image', 'codex_generate_image_artifact', 'codex_list_image_artifacts'],
           extensions: [],
           subagentOnlyExtensions: [join(getAgentDir(), 'npm', 'node_modules', 'pi-codex-image-gen', 'index.ts')],
         },

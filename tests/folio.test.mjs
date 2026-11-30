@@ -75,6 +75,7 @@ test('design accepts a brief and existing files; only Gemini roles are registere
     assert.equal(role.inheritGlobalContext, false);
     assert.equal(role.acceptanceRole, 'read-only');
   }
+  fs.writeFileSync(path.join(f.cwd, 'CODING_STANDARDS.md'), '仅 review 自动收集。');
   const result = await f.call({ phase: 'design', brief: '仅设计未定的汇总行，其余直接实施。', materials: ['page.vue', 'DESIGN.md'] });
   assert.equal(f.spawns[0].agent, 'folio-designer');
   assert.equal(f.spawns[0].cwd, f.cwd);
@@ -84,8 +85,9 @@ test('design accepts a brief and existing files; only Gemini roles are registere
   const input = JSON.parse(fs.readFileSync(result.details.input, 'utf8'));
   assert.equal(input.brief, '仅设计未定的汇总行，其余直接实施。');
   assert.deepEqual(input.materials, [fs.realpathSync(path.join(f.cwd, 'page.vue')), fs.realpathSync(path.join(f.cwd, 'DESIGN.md'))]);
-  assert.equal(input.designQuality, path.join(root, 'references/frontend-collaboration/design-quality.md'));
-  assert.equal(input.visualBaseline, path.join(root, 'references/frontend-collaboration/visual-baseline.md'));
+  assert.ok(!input.principleSources.includes(fs.realpathSync(path.join(f.cwd, 'CODING_STANDARDS.md'))));
+  assert.equal(input.designQuality, path.join(root, 'skills/folio/references/design-quality.md'));
+  assert.equal(input.visualBaseline, path.join(root, 'skills/folio/references/visual-baseline.md'));
   assert.equal(input.suggestions, undefined);
   assert.ok(!fs.existsSync(path.join(f.cwd, 'packet.json')));
   for (const phase of ['inspect', 'prototype']) await assert.rejects(f.call({ phase, brief: '直接完成' }), /只派发 design／review/);
@@ -133,6 +135,8 @@ test('review supplies principle entry points to its provider without leaking GOA
   fs.mkdirSync(path.join(f.cwd, 'docs/skills/folio'), { recursive: true });
   fs.writeFileSync(path.join(f.cwd, 'AGENTS.md'), '前端规范见 frontend/DESIGN.md。');
   fs.writeFileSync(path.join(f.cwd, 'frontend/AGENTS.md'), '沿用前端组件约定。');
+  fs.writeFileSync(path.join(f.cwd, 'CODING_STANDARDS.md'), 'ROOT-CODING-STANDARDS');
+  fs.writeFileSync(path.join(f.cwd, 'frontend/CONTRIBUTING.md'), 'FRONTEND-CODING-STANDARDS');
   fs.writeFileSync(path.join(f.cwd, 'frontend/DESIGN.md'), 'PROJECT-RULE-CONTEXT-ONLY');
   fs.writeFileSync(path.join(f.cwd, 'component-rules.md'), 'COMPONENT-RULE-CONTEXT-ONLY');
   fs.writeFileSync(path.join(f.cwd, 'frontend/src/page.vue'), '<template>正式页面</template>');
@@ -141,10 +145,10 @@ test('review supplies principle entry points to its provider without leaking GOA
   const input = JSON.parse(fs.readFileSync(result.details.input, 'utf8'));
   assert.equal(f.spawns[0].task, `FOLIO_REVIEW_INPUT=${JSON.stringify(result.details.input)}`);
   assert.equal(input.brief, 'BUSINESS-CONTEXT-ONLY');
-  for (const file of ['AGENTS.md', 'DESIGN.md', 'frontend/AGENTS.md', 'frontend/DESIGN.md', 'component-rules.md']) {
+  for (const file of ['AGENTS.md', 'DESIGN.md', 'frontend/AGENTS.md', 'frontend/DESIGN.md', 'CODING_STANDARDS.md', 'frontend/CONTRIBUTING.md', 'component-rules.md']) {
     assert.ok(input.principleSources.includes(fs.realpathSync(path.join(f.cwd, file))), file);
   }
-  for (const file of ['references/frontend-principles.md', 'references/frontend-collaboration/taste.md', 'references/frontend-collaboration/visual-baseline.md']) {
+  for (const file of ['references/frontend-principles.md', 'skills/folio/references/taste.md', 'skills/folio/references/visual-baseline.md']) {
     const absolute = fs.realpathSync(path.join(root, file));
     assert.ok(input.principleSources.includes(absolute));
     assert.ok(!f.definitions.get('folio-reviewer').systemPrompt.includes(fs.readFileSync(absolute, 'utf8').trim()));

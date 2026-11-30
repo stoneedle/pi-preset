@@ -83,7 +83,7 @@ export class FolioReviewJobs {
         save(job.request.firstLook, reply);
         job.stage = 'starting-review';
         this.store(job);
-        const prompt = `首读已保存，保留原判断。现在读取交接 ${job.inputFile} 中的目标、全部原则链接、设计稿与必要源码，全面审阅视觉。自主选择有帮助的内容和表达方式，直接返回完整意见或已有产物链接。有原则建议时，提供可单独交付的文档或原文及建议落盘位置，供主 agent 保存后给用户链接；没有则不必写。`;
+        const prompt = `首读已保存；第一印象供对照，不限制后续审查。现在读取交接 ${job.inputFile} 中的目标、全部 UI/UX 原则与 coding standards、有效设计、源码、运行入口和检查结果，按 reviewer 职责全面审查，不限于截图。自主选择有帮助的内容和表达方式，直接返回完整意见或已有产物链接。有原则建议时，提供可单独交付的文档或原文及建议落盘位置，供主 agent 保存后给用户链接；没有则不必写。`;
         const child = await provider.followUp({ ...job.execution, parentProviderJobId: job.child,
           sourceRunId: job.execution.runId, sourceStepIndex: job.execution.stepIndex,
           requestId: randomUUID(), requestDigest: digest(prompt), prompt, promptDigest: digest(prompt) });

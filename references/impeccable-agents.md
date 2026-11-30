@@ -14,7 +14,7 @@
 
 原生角色的模型与思考等级由 `settings.json` 的 `subagents.agentOverrides` 管理，不写进扩展或技能契约。审阅角色需要 [agy-gemini](../packages/agy-gemini/README.md) 提供执行入口，订阅模型由其 adapter 管理。
 
-producer 显式加载用户 Pi 目录内的 `npm/node_modules/pi-codex-image-gen/index.ts`，不依赖主代理的扩展继承；其他角色不因此获得生图工具。生成策略来自 Impeccable 契约，工具自身的调用授权与配额规则照常生效。配置、注册和发现不生成图片。
+producer 显式加载用户 Pi 目录内的 `npm/node_modules/pi-codex-image-gen/index.ts`，不依赖主代理的扩展继承；其他角色不因此获得生图工具。它可直接生成、使用 artifact 工具取得原图路径，并通过只读列表恢复本分支原图；角色提示要求先读插件自带 imagegen skill，按其授权、计费、保存与恢复契约执行。生成策略来自 Impeccable 契约，配置、注册和发现不生成图片。
 
 ## 提示与调用
 
