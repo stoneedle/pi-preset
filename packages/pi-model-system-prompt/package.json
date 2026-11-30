@@ -1,0 +1,8 @@
+{
+  "name": "pi-model-system-prompt",
+  "version": "0.2.1",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "pi": { "extensions": ["./index.ts"] }
+}

@@ -335,70 +335,58 @@ export default function (pi: ExtensionAPI) {
       }),
     );
 
-    // 提交时展开行中 /skill:xxx：拦截 input，发自定义消息并自定义渲染。
-    // 见 parseInlineSkills 的规则说明。
-    pi.on("input", async (event) => {
-      const parsed = parseInlineSkills(event.text, skills);
-      // 无可展开 token → 走原生（pi 创建普通 user 消息 + 原生展开/渲染）
-      if (!parsed) return;
-
-      const details: InlineSkillsDetails = {
-        blocks: parsed.blocks,
-        userMessage: parsed.userMessage,
-      };
-
-      // 发自定义消息：content 给 LLM（convertToLlm 转成 user role），
-      // details 给 renderer。display:true 始终渲染。
-      // 流式中按 streamingBehavior 选 deliverAs，否则 triggerTurn 触发 turn。
-      // 必须 await：handled 返回前确保消息已入队/turn 已触发；
-      // 失败则降级为 continue（让 pi 把原文当普通 user 消息），避免用户输入丢失。
-      try {
-        await pi.sendMessage(
-          {
-            customType: "inline-skills",
-            content: parsed.expandedContent,
-            display: true,
-            details,
-          },
-          { triggerTurn: true },
-        );
-        // 消费输入：pi 不创建普通 user 消息，也不做原生 skill 展开
-        return { action: "handled" };
-      } catch {
-        // sendMessage 失败（model 未配置等）：降级为 continue，
-        // 让 pi 把原始文本当普通 user 消息。不退回 transform/展开后文本，
-        // 避免 custom 消息已部分入队时重复发送。
-        return { action: "continue" };
-      }
-    });
-
-    // 自定义消息渲染：复用 pi 原生组件，渲染成多个折叠 skill 块 + 用户正文。
-    // CustomMessageComponent 已在外层加了 Spacer(1)，这里只需返回内容容器。
-    pi.registerMessageRenderer(
-      "inline-skills",
-      (message, options): Component | undefined => {
-        const details = message.details as InlineSkillsDetails | undefined;
-        if (!details) return undefined;
-
-        const container = new Container();
-        const expanded = options.expanded;
-
-        for (let i = 0; i < details.blocks.length; i++) {
-          if (i > 0) {
-            container.addChild(new Spacer(1));
-          }
-          const block = new SkillInvocationMessageComponent(details.blocks[i]);
-          block.setExpanded(expanded);
-          container.addChild(block);
-        }
-
-        if (details.userMessage) {
-          container.addChild(new Spacer(1));
-          container.addChild(new UserMessageComponent(details.userMessage));
-        }
-
-        return container;
-      },
-    );
   });
+
+  // 每个扩展实例只注册一次；session_start 只刷新本会话的技能快照与编辑器。
+  pi.on("input", async (event) => {
+    const parsed = parseInlineSkills(event.text, skills);
+    if (!parsed) return;
+
+    const details: InlineSkillsDetails = {
+      blocks: parsed.blocks,
+      userMessage: parsed.userMessage,
+    };
+
+    try {
+      await pi.sendMessage(
+        {
+          customType: "inline-skills",
+          content: parsed.expandedContent,
+          display: true,
+          details,
+        },
+        { triggerTurn: true, ...(event.streamingBehavior && { deliverAs: event.streamingBehavior }) },
+      );
+      return { action: "handled" };
+    } catch {
+      // 保留原生输入路径，避免发送失败时丢失用户原文。
+      return { action: "continue" };
+    }
+  });
+
+  // CustomMessageComponent 已在外层加了 Spacer(1)，这里只返回内容容器。
+  pi.registerMessageRenderer(
+    "inline-skills",
+    (message, options): Component | undefined => {
+      const details = message.details as InlineSkillsDetails | undefined;
+      if (!details) return undefined;
+
+      const container = new Container();
+      const expanded = options.expanded;
+
+      for (let i = 0; i < details.blocks.length; i++) {
+        if (i > 0) container.addChild(new Spacer(1));
+        const block = new SkillInvocationMessageComponent(details.blocks[i]);
+        block.setExpanded(expanded);
+        container.addChild(block);
+      }
+
+      if (details.userMessage) {
+        container.addChild(new Spacer(1));
+        container.addChild(new UserMessageComponent(details.userMessage));
+      }
+
+      return container;
+    },
+  );
 }
