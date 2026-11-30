@@ -1,12 +1,13 @@
 import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { declarationsEqual, getCurrentSystemMessage, getCurrentTools, type AnthropicMessagesCompat, type SystemMessage, type TranscriptMessages } from "@earendil-works/pi-ai";
 import type { BeforeAgentStartEvent, BeforeProviderRequestEvent, ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { registerNativeSupervisorClient } from "../../intercom/native-supervisor-channel.ts";
 import { permissionDecision } from "./permissions.ts";
 import type { SteerRequest } from "../background/control-channel.ts";
 import { RUNTIME_EXTENSION_ACK_EVENT, isRuntimeAcknowledgedExtensionId } from "./runtime-acknowledged-extensions.ts";
-import { createStructuredOutputToolParameters, MISSING_STRUCTURED_ACCEPTANCE_REPORT_ERROR, validateStructuredOutputValue } from "./structured-output.ts";
+import { createStructuredOutputToolParameters, MISSING_STRUCTURED_ACCEPTANCE_REPORT_ERROR, prepareStructuredOutputArguments, validateStructuredOutputValue } from "./structured-output.ts";
 import { validateAcceptanceReport } from "./acceptance.ts";
 import { formatChildToolDiagnostic } from "./tool-availability.ts";
 import { shouldBlockToolForBudget, toolBudgetBlockedMessage, toolBudgetSoftNudge } from "./tool-budget.ts";
@@ -23,6 +24,7 @@ import { inheritedNestedRouteOf } from "./nested-events.ts";
 import { registerWaitTool } from "../background/wait-tool.ts";
 import { drainOutstandingWork } from "../background/auto-drain.ts";
 import { MODEL_ONLY_TOOL } from "../../shared/extension-context.ts";
+import { DEFAULT_WAIT_TOOL_NAME, setWaitToolName } from "../../shared/wait-tool-name.ts";
 import {
 	childSupervisorMetadata,
 	evaluateChildToolDiagnostic,
@@ -221,11 +223,14 @@ function stripInheritedPromptText(prompt: string, options: InheritedPromptOption
 	return stripChildBoundaryInstructions(stripSubagentOrchestrationSkill(rewritten));
 }
 
-function appendChildBoundary(prompt: string, options: ChildBoundaryOptions): string {
+function childBoundary(options: ChildBoundaryOptions): string {
 	const boundary = options.fanoutChild ? CHILD_FANOUT_BOUNDARY_INSTRUCTIONS : CHILD_SUBAGENT_BOUNDARY_INSTRUCTIONS;
-	const structured = options.structuredOutput ? `\n\n${STRUCTURED_OUTPUT_INSTRUCTIONS}` : "";
+	return options.structuredOutput ? `${boundary}\n\n${STRUCTURED_OUTPUT_INSTRUCTIONS}` : boundary;
+}
+
+function appendChildBoundary(prompt: string, options: ChildBoundaryOptions): string {
 	// Pi's base prompt stays first so providers that recognize it by its opening still do.
-	return `${stripChildBoundaryInstructions(prompt)}\n\n${boundary}${structured}`;
+	return `${stripChildBoundaryInstructions(prompt)}\n\n${childBoundary(options)}`;
 }
 
 export function rewriteSubagentPrompt(prompt: string, options: InheritedPromptOptions & ChildBoundaryOptions): string {
@@ -246,9 +251,45 @@ function rewritesChildPrompt(config: ChildRuntimeConfig): boolean {
 	return config.inheritProjectContext !== undefined || config.inheritGlobalContext !== undefined || config.inheritSkills !== undefined || Boolean(config.fanoutChild);
 }
 
+/**
+ * An extension can replace the tools a request declares (pi-fabric's code mode sends only its own
+ * `fabric_exec`), and Pi only reports a throw from a request hook. This hook runs after every other
+ * extension's, so a child whose active allowlisted tools were left out records why and stops
+ * before the provider gets the request. A request that declares them all passes through unchanged.
+ */
+function registerDeclaredToolCheck(pi: ExtensionAPI, config: ChildRuntimeConfig, required: readonly string[]): void {
+	pi.on("context_with_system", (event, ctx) => {
+		const declared = new Set(getCurrentTools(event.messages).map((tool) => tool.name));
+		if (required.every((name) => declared.has(name))) return undefined;
+		const active = new Set(pi.getActiveTools());
+		// Only an active tool must be declared: an extension may leave a registered tool inactive on
+		// purpose (pi-web-access's `web_enable`), and one that never registered is agent_start's case.
+		const undeclared = required.filter((name) => active.has(name) && !declared.has(name));
+		if (undeclared.length === 0) return undefined;
+		const registered = new Set(pi.getAllTools().map((tool) => tool.name));
+		// A fork declares its parent's tools on purpose, to reuse the parent's prompt cache.
+		const uncallable = config.forkCacheKey ? [] : [...declared].filter((name) => !active.has(name));
+		config.toolDiagnostic?.({
+			...(config.agent ? { agent: config.agent } : {}),
+			required: [...required],
+			available: [...registered],
+			missing: [],
+			undeclared,
+			...(uncallable.length > 0 ? { uncallable } : {}),
+		});
+		ctx.abort();
+		return undefined;
+	});
+}
+
 /** Installed after every other extension: a returned prompt freezes out sections added after it. */
 export function registerSubagentPromptBoundary(pi: ExtensionAPI, config: ChildRuntimeConfig): void {
+	if (config.requiredTools) registerDeclaredToolCheck(pi, config, config.requiredTools);
 	if (!rewritesChildPrompt(config)) return;
+	// A returned prompt replaces the whole system prompt of every request. A fork must send its
+	// parent's prompt unchanged to reuse its prompt cache, so its boundary goes in its task
+	// message instead (see projectForkRequest).
+	if (config.forkCacheKey) return;
 	pi.on("before_agent_start", (event) => {
 		const finalized = appendChildBoundary(event.systemPrompt, { fanoutChild: config.fanoutChild, structuredOutput: Boolean(config.structuredOutput) });
 		return finalized === event.systemPrompt ? undefined : { systemPrompt: finalized };
@@ -287,58 +328,145 @@ const PROMPT_CACHE_KEY_APIS = new Set([
 	"openai-responses",
 ]);
 
-type DeclaredTool = { name: string };
-type ToolDeclaringMessage = { role: string; timestamp?: number; toolsAdded?: readonly DeclaredTool[]; toolsRemoved?: readonly DeclaredTool[] };
+const isSystemMessage = <T extends { role: string }>(message: T): message is T & SystemMessage => message.role === "system";
+const writtenBefore = (message: { timestamp?: unknown }, forkedAt: number) => typeof message.timestamp === "number" && message.timestamp < forkedAt;
+const promptText = (message: SystemMessage | undefined) => typeof message?.content === "string" ? message.content : (message?.content ?? []).map((block) => block.text).join("");
 
-const isSystemMessage = <T extends { role: string }>(message: T): message is T & ToolDeclaringMessage => message.role === "system";
-const writtenSince = (message: ToolDeclaringMessage, forkedAt: number) => typeof message.timestamp === "number" && message.timestamp >= forkedAt;
+/** The system messages older than `forkedAt`: the prompt and tool state a fork inherited. */
+export function systemMessagesBefore<T extends { role: string }>(messages: readonly T[], forkedAt: number): T[] {
+	return messages.filter((message) => isSystemMessage(message) && writtenBefore(message, forkedAt));
+}
 
-/** The tools the system messages older than `forkedAt` declare, replayed in order as Pi does. */
-export function toolsDeclaredBefore(messages: readonly { role: string }[], forkedAt: number): DeclaredTool[] {
-	const tools = new Map<string, DeclaredTool>();
-	for (const message of messages) {
-		if (!isSystemMessage(message) || writtenSince(message, forkedAt)) continue;
-		for (const tool of message.toolsRemoved ?? []) tools.delete(tool.name);
-		for (const tool of message.toolsAdded ?? []) tools.set(tool.name, tool);
+/** The model that wrote a fork's inherited history. */
+export type InheritedModel = { provider: string; api: string; model: string };
+
+/** The provider, API and model of the last assistant message older than `forkedAt`. */
+export function modelBefore(messages: readonly { role: string }[], forkedAt: number): InheritedModel | undefined {
+	for (let index = messages.length - 1; index >= 0; index--) {
+		const message = messages[index] as { role: string; timestamp?: unknown; provider?: unknown; api?: unknown; model?: unknown };
+		if (message.role !== "assistant" || !writtenBefore(message, forkedAt)) continue;
+		if (typeof message.provider !== "string" || typeof message.api !== "string" || typeof message.model !== "string") return undefined;
+		return { provider: message.provider, api: message.api, model: message.model };
 	}
-	return [...tools.values()];
+	return undefined;
 }
 
 /**
- * A forked child starts with its parent's history, whose system messages declare the parent's
- * tools, and its own first system message removes the tools this child may not use. Providers
- * cache the tool list before everything else, so that removal made every request of a fork miss
- * the parent's prompt cache. Requests now keep declaring every `inherited` tool, in its order,
- * before the tools the child adds: the child's own system messages (written at or after
- * `forkedAt`) lose their removals of those tools. When a `context` handler changed the
- * conversation, Pi sends one leading system message holding the current tools instead, and that
- * message's tools are set to the same list. The child still does not register the tools it may
- * not use, so a call to one gets Pi's "not found" error and runs nothing. Only what a request
- * sends changes; the session keeps Pi's own record. Once a compaction in the child left no
- * inherited message in the request, there is no parent prefix to match, and nothing changes.
+ * Sections that describe what a session has (tools, skills, agents, docs, project files) rather
+ * than who it is. A fork is told which tools it can call, and it inherited the rest with the
+ * parent's prompt, so its own versions of these sections are not repeated in its task message.
  */
-export function keepInheritedToolDeclarations<T extends { role: string }>(messages: T[], inherited: readonly DeclaredTool[], forkedAt: number): T[] {
-	const older = (message: T & { timestamp?: unknown }) => typeof message.timestamp === "number" && message.timestamp < forkedAt;
-	if (inherited.length === 0 || !messages.some(older)) return messages;
-	const names = new Set(inherited.map((tool) => tool.name));
-	let changed = false;
-	let next = messages.map((message) => {
-		if (!isSystemMessage(message) || !writtenSince(message, forkedAt) || !message.toolsRemoved?.some((tool) => names.has(tool.name))) return message;
-		changed = true;
-		const { toolsRemoved, ...rest } = message;
-		const kept = toolsRemoved.filter((tool) => !names.has(tool.name));
-		return (kept.length > 0 ? { ...rest, toolsRemoved: kept } : rest) as T;
-	});
-	const declared = new Map(toolsDeclaredBefore(next, Number.POSITIVE_INFINITY).map((tool) => [tool.name, tool]));
-	const wanted = [...inherited.map((tool) => declared.get(tool.name) ?? tool), ...[...declared.values()].filter((tool) => !names.has(tool.name))];
-	const order = [...declared.keys()];
-	const head = next[0];
-	if (head && isSystemMessage(head) && wanted.some((tool, index) => order[index] !== tool.name)) {
-		changed = true;
-		const { toolsRemoved: _removed, ...rest } = head;
-		next = [{ ...rest, toolsAdded: wanted } as T, ...next.slice(1)];
+const LOADOUT_SECTIONS = new Set(["tools", "rules", "docs", "skills", "advertised_subagents", "mcp_servers", "project_context"]);
+
+/** The `<project_instructions path="…">` blocks Pi writes into a `project_context` section, by path. */
+function projectInstructionBlocks(section: string | null | undefined): Map<string, string> {
+	const blocks = new Map<string, string>();
+	for (const match of (section ?? "").matchAll(/<project_instructions\s+path=(["'])(.*?)\1\s*>[\s\S]*?<\/project_instructions>/gi)) blocks.set(match[2]!, match[0]);
+	return blocks;
+}
+
+/**
+ * The child's own instructions, which a fork sends in its task message instead of its system
+ * prompt: the text its own system messages (`own`) add, the sections it changed except the loadout
+ * ones, the project instruction files the parent's prompt lacks (a child that works in another
+ * folder has that folder's AGENTS.md), the tools it can call, and its boundary. `parent` is the
+ * inherited system messages and `child` the whole request.
+ */
+function forkInstructions(input: { parent: TranscriptMessages; child: TranscriptMessages; own: TranscriptMessages; boundary?: string }): string {
+	const parent = getCurrentSystemMessage(input.parent);
+	const child = getCurrentSystemMessage(input.child);
+	const parts = [
+		"The system prompt and tool list of this conversation are the parent session's, sent unchanged so this request reuses the parent's prompt cache. The instructions below are yours and take precedence over the parent's role.",
+		`Tools you can call: ${getCurrentTools(input.child).map((tool) => tool.name).join(", ") || "none"}. Any other declared tool belongs to the parent session and fails if called.`,
+	];
+	const ownPrompt = promptText(getCurrentSystemMessage(input.own));
+	if (ownPrompt.length > 0) parts.push(ownPrompt);
+	for (const [name, value] of Object.entries(child?.sections ?? {})) {
+		if (!LOADOUT_SECTIONS.has(name) && value && parent?.sections?.[name] !== value) parts.push(value);
 	}
-	return changed ? next : messages;
+	const parentFiles = projectInstructionBlocks(parent?.sections?.project_context);
+	const missingFiles = [...projectInstructionBlocks(child?.sections?.project_context)].filter(([filePath]) => !parentFiles.has(filePath)).map(([, block]) => block);
+	if (missingFiles.length > 0) parts.push(["Project instructions for your working folder, which the parent's prompt does not include:", ...missingFiles].join("\n\n"));
+	if (input.boundary) parts.push(input.boundary);
+	return `<subagent_instructions>\n${parts.join("\n\n")}\n</subagent_instructions>`;
+}
+
+function prependText<T>(message: T, text: string): T {
+	const content = (message as { content?: unknown }).content;
+	if (typeof content === "string") return { ...message, content: `${text}\n\n${content}` };
+	if (Array.isArray(content)) return { ...message, content: [{ type: "text", text }, ...content] };
+	return message;
+}
+
+/**
+ * A forked child starts with its parent's history, and Anthropic-style providers cache a request
+ * as one prefix: tools, then the system prompt, then the messages. The child's own prompt (its
+ * role, tool list and boundary) and its own tools changed that prefix right after the tools, so
+ * every fork re-read the parent's whole conversation without the prompt cache.
+ *
+ * A fork's request now starts exactly as its parent's last one did:
+ * - The system messages it inherited (`inherited`, older than `forkedAt`) are sent as they are,
+ *   and the child's own ones are dropped. When a `context` handler made Pi collapse the request
+ *   into one leading system message, that message is rebuilt from `inherited`.
+ * - Every tool the parent declared stays declared, with the parent's definition. A tool only the
+ *   child has, or one the child defines differently under the parent's name (a `structured_output`
+ *   with its own schema, for example), is declared by one system message at the fork point, so the
+ *   model sees the definition the child's tool checks.
+ * - The child's instructions (its role sections, the boundary, the tools it can call) go first in
+ *   its first own user message, after the inherited history.
+ *
+ * Only what a request sends changes; the session keeps Pi's own record. Once a compaction in the
+ * child left no inherited message, there is no parent prefix to match: the child's own prompt is
+ * sent, with the boundary added as a section.
+ */
+export function projectForkRequest<T extends { role: string }>(messages: T[], inherited: readonly T[], forkedAt: number, options: { boundary?: string } = {}): T[] {
+	const own = (message: T) => !writtenBefore(message as { timestamp?: unknown }, forkedAt);
+	if (inherited.length === 0 || !messages.some((message) => !isSystemMessage(message) && !own(message))) {
+		if (!options.boundary) return messages;
+		const at = messages.findIndex((message) => !isSystemMessage(message));
+		const section = { role: "system", content: "", sections: { subagent_boundary: `<subagent_boundary>\n${options.boundary}\n</subagent_boundary>` }, timestamp: forkedAt } as unknown as T;
+		return at === -1 ? [...messages, section] : [...messages.slice(0, at), section, ...messages.slice(at)];
+	}
+	const instructions = forkInstructions({ parent: inherited, child: messages, own: messages.filter((message) => isSystemMessage(message) && own(message)), boundary: options.boundary });
+	const parentTools = new Map(getCurrentTools(inherited).map((tool) => [tool.name, tool]));
+	const childTools = getCurrentTools(messages).filter((tool) => {
+		const parentTool = parentTools.get(tool.name);
+		return !parentTool || !declarationsEqual(parentTool, tool);
+	});
+	const redefined = childTools.filter((tool) => parentTools.has(tool.name)).map((tool) => ({ name: tool.name }));
+	const sentInherited = messages.filter((message) => isSystemMessage(message) && !own(message));
+	const uncollapsed = sentInherited.length === inherited.length && sentInherited.every((message, index) => JSON.stringify(message) === JSON.stringify(inherited[index]));
+	const conversation = messages.filter((message) => !isSystemMessage(message));
+	const head = getCurrentSystemMessage(inherited) as T | undefined;
+	const next = uncollapsed
+		? messages.filter((message) => !isSystemMessage(message) || !own(message))
+		: [...(head ? [head] : []), ...conversation];
+	const firstOwn = next.findIndex((message) => !isSystemMessage(message) && own(message));
+	const task = next.findIndex((message) => message.role === "user" && own(message));
+	const additions: T[] = [];
+	if (childTools.length > 0) additions.push({ role: "system", content: "", ...(redefined.length > 0 ? { toolsRemoved: redefined } : {}), toolsAdded: childTools, timestamp: forkedAt } as unknown as T);
+	if (task === -1) additions.push({ role: "system", content: "", sections: { subagent_instructions: instructions }, timestamp: forkedAt } as unknown as T);
+	else next[task] = prependText(next[task]!, instructions);
+	const at = firstOwn === -1 ? next.length : firstOwn;
+	return [...next.slice(0, at), ...additions, ...next.slice(at)];
+}
+
+/**
+ * Pi sends the session id in a session-affinity header to Anthropic-style endpoints that ask for
+ * one (`compat.sendSessionAffinityHeaders`), and routers use it to keep a session on the upstream
+ * that holds its prompt cache. A fork's request starts with its parent's whole cached prefix, so it
+ * names its parent's session to be routed to that cache; otherwise a router with several upstreams
+ * may send it to one that never saw the parent. Only the header Pi itself sends is changed, and only
+ * when the child runs on the model that wrote its inherited history (`parentModel`, the last
+ * inherited assistant message): any other model holds no cache of that prefix.
+ */
+export function applyForkSessionAffinity(headers: Record<string, string | null | undefined> | undefined, model: ExtensionContext["model"] | undefined, parentSessionId: string | undefined, parentModel: InheritedModel | undefined): void {
+	const parent = parentSessionId?.trim();
+	if (!headers || !parent || model?.api !== "anthropic-messages") return;
+	if (!parentModel || parentModel.provider !== model.provider || parentModel.api !== model.api || parentModel.model !== model.id) return;
+	const compat = model.compat as AnthropicMessagesCompat | undefined;
+	if (!compat?.sendSessionAffinityHeaders) return;
+	headers[compat.sessionAffinityFormat === "openrouter" ? "x-session-id" : "x-session-affinity"] = parent;
 }
 
 export function rewriteForkCacheProviderRequest(event: BeforeProviderRequestEvent, ctx: Pick<ExtensionContext, "model"> | undefined, forkCacheKey: string | undefined): unknown {
@@ -513,6 +641,7 @@ function registerStructuredOutputTool(pi: ExtensionAPI, structured: NonNullable<
 		label: string;
 		description: string;
 		parameters: unknown;
+		prepareArguments: (args: unknown) => unknown;
 		execute: (_id: string, params: { value: unknown; acceptanceReport?: unknown }) => Promise<unknown>;
 	}) => void;
 	registerTool({
@@ -521,6 +650,7 @@ function registerStructuredOutputTool(pi: ExtensionAPI, structured: NonNullable<
 		label: "Structured Output",
 		description: "Submit the required final structured output for this subagent step. This terminates the step.",
 		parameters,
+		prepareArguments: (args: unknown) => prepareStructuredOutputArguments(structured.schema, args),
 		async execute(_id: string, params: { value: unknown; acceptanceReport?: unknown }) {
 			const validation = await validateStructuredOutputValue(structured.schema, params.value);
 			if (validation.status === "invalid") {
@@ -546,7 +676,6 @@ function registerStructuredOutputTool(pi: ExtensionAPI, structured: NonNullable<
 	});
 }
 
-/** Register every child-side hook the prompt runtime owns for one child session. */
 export default function registerSubagentPromptRuntime(pi: ExtensionAPI, config?: ChildRuntimeConfig, drainObservation?: import("./readonly-drain-observation.ts").ReadonlyDrainObservation): void {
 	// A path-based load has no ChildRuntimeConfig. This can happen if an
 	// ambient-extension discovery path finds the runtime module in addition to
@@ -581,7 +710,9 @@ export default function registerSubagentPromptRuntime(pi: ExtensionAPI, config?:
 		resultFileCoalescer: { schedule: () => false, clear: () => {} },
 	} as unknown as SubagentState;
 	const nestedRootRunId = inheritedNestedRouteOf(config)?.rootRunId;
-	if (typeof pi.registerTool === "function") registerWaitTool(pi, waitState, config.waitTool.enabled, undefined, config.waitTool.defaultTimeoutMs, { nestedRootRunId });
+	// fanout-child assigns config.hasPendingSupervisorRequest after this hook registers, so read it per wait.
+	setWaitToolName(config.waitTool.name ?? DEFAULT_WAIT_TOOL_NAME);
+	if (typeof pi.registerTool === "function") registerWaitTool(pi, waitState, config.waitTool.enabled, undefined, config.waitTool.defaultTimeoutMs, { nestedRootRunId }, () => config.hasPendingSupervisorRequest?.() === true);
 	const supervisorMetadata = childSupervisorMetadata(config);
 	let nativeSupervisorClientRegistered = false;
 	const registerNativeSupervisorClientOnce = (): void => {
@@ -593,6 +724,7 @@ export default function registerSubagentPromptRuntime(pi: ExtensionAPI, config?:
 	onRuntimeEvent("session_start", (_event: unknown, ctx?: ExtensionContext) => {
 		const sessionManager = (ctx as { sessionManager?: Parameters<typeof resolveCurrentSessionId>[0] } | undefined)?.sessionManager;
 		waitState.currentSessionId = sessionManager ? resolveCurrentSessionId(sessionManager) : null;
+		waitState.supervisorOwnerSessionId = sessionManager?.getSessionId() || null;
 		registerNativeSupervisorClientOnce();
 	});
 	onRuntimeEvent("agent_start", () => {
@@ -622,32 +754,39 @@ export default function registerSubagentPromptRuntime(pi: ExtensionAPI, config?:
 	// A fork launch sets forkCacheKey. Pi writes the fork's session header when it copies the
 	// parent's branch, so every inherited message is older and every message this child writes,
 	// also after a resume, is not.
-	// The inherited declarations are read from the session once: a request may hold only Pi's
-	// collapsed leading message, and what came before the fork never changes.
-	let inheritedTools: { session: string; forkedAt: number; tools: ReturnType<typeof toolsDeclaredBefore> } | undefined;
-	if (config.forkCacheKey) onRuntimeEvent("context_with_system", (event: unknown, ctx?: ExtensionContext) => {
-		if (!event || typeof event !== "object" || !("messages" in event) || !Array.isArray(event.messages)) return undefined;
+	// The inherited system messages and model are read from the session once: a request may hold
+	// only Pi's collapsed leading message, and what came before the fork never changes.
+	let inherited: { session: string; forkedAt: number; system: Array<{ role: string }>; model?: InheritedModel } | undefined;
+	const readInherited = (ctx: ExtensionContext | undefined) => {
 		const header = ctx?.sessionManager?.getHeader();
 		if (!header) return undefined;
-		if (inheritedTools?.session !== header.id) {
+		if (inherited?.session !== header.id) {
 			const forkedAt = Date.parse(header.timestamp);
-			inheritedTools = { session: header.id, forkedAt, tools: Number.isFinite(forkedAt) ? toolsDeclaredBefore(ctx!.sessionManager.buildSessionProjection().messages, forkedAt) : [] };
+			const messages = Number.isFinite(forkedAt) ? ctx!.sessionManager.buildSessionProjection().messages : [];
+			inherited = { session: header.id, forkedAt, system: systemMessagesBefore(messages, forkedAt), model: modelBefore(messages, forkedAt) };
 		}
-		const messages = keepInheritedToolDeclarations(event.messages as Array<{ role: string }>, inheritedTools.tools, inheritedTools.forkedAt);
-		return messages === event.messages ? undefined : { messages };
+		return Number.isFinite(inherited.forkedAt) ? inherited : undefined;
+	};
+	const boundary = rewritesChildPrompt(config) ? childBoundary({ fanoutChild: config.fanoutChild, structuredOutput: Boolean(config.structuredOutput) }) : undefined;
+	if (config.forkCacheKey) onRuntimeEvent("before_provider_headers", (event: unknown, ctx?: ExtensionContext) => {
+		applyForkSessionAffinity((event as { headers?: Record<string, string | null | undefined> } | undefined)?.headers, ctx?.model, config.parentSessionId, readInherited(ctx)?.model);
 	});
-
-	onRuntimeEvent("context", (event: unknown, ctx?: ExtensionContext) => {
+	// The strip runs on context_with_system, not context: Pi treats any change a context handler
+	// makes to the message list as a rewritten conversation and folds every mid-conversation system
+	// message into the leading one, so every later request would miss the prompt cache. The strip
+	// passes system messages through unchanged.
+	onRuntimeEvent("context_with_system", (event: unknown, ctx?: ExtensionContext) => {
 		if (!event || typeof event !== "object" || !("messages" in event) || !Array.isArray(event.messages)) return undefined;
-		const forkedAt = config.forkCacheKey ? Date.parse(ctx?.sessionManager?.getHeader()?.timestamp ?? "") : Number.NaN;
-		const messages = stripParentOnlySubagentMessages(event.messages, {
+		const fork = config.forkCacheKey ? readInherited(ctx) : undefined;
+		const stripped = stripParentOnlySubagentMessages(event.messages, {
 			sanitizeToolIds: !COMPOSITE_TOOL_ID_APIS.has(ctx?.model?.api ?? ""),
-			preserveBoundedCompositeToolIds: ctx?.model?.api === "openai-codex-responses",
+			// Providers that reuse the Codex Responses wire under their own api id (e.g. cliproxyapi-codex-responses) split call_id|item_id the same way.
+			preserveBoundedCompositeToolIds: ctx?.model?.api?.endsWith("-codex-responses") === true,
 			preserveFanoutToolHistory: config.fanoutChild,
-			...(Number.isFinite(forkedAt) ? { inheritedBefore: forkedAt } : {}),
+			...(fork ? { inheritedBefore: fork.forkedAt } : {}),
 		});
-		if (messages === event.messages) return undefined;
-		return { messages };
+		const messages = fork ? projectForkRequest(stripped as Array<{ role: string }>, fork.system, fork.forkedAt, { boundary }) : stripped;
+		return messages === event.messages ? undefined : { messages };
 	});
 
 	// pi-intercom asks at session start for this session's intercom ID. Claiming

@@ -33,7 +33,7 @@ describe("subagent guide", () => {
 		assert.ok(SUBAGENT_ACTIONS.includes("guide"));
 	});
 
-	it("serves the council protocol and its references without loaded skills", () => {
+	it("serves the council protocol and its reference without loaded skills", () => {
 		const guide = readSubagentGuide("council");
 
 		assert.match(guide, /# Council Mode/);

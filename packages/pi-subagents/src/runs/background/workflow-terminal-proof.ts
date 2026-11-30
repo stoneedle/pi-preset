@@ -3,11 +3,37 @@ import * as path from "node:path";
 import type { AsyncStatus, ProcessTerminal, WorkflowChildSummary, WorkflowTerminalProof } from "../../shared/types.ts";
 import { readStatus } from "../../shared/utils.ts";
 import { readProcessTerminal } from "./process-terminal.ts";
+import { isTerminalAsyncState } from "./active-run-index.ts";
+import { settleUnobservedRunnerExit } from "./stale-run-reconciler.ts";
 
 const TERMINAL_WORKFLOW_STATES = new Set<WorkflowChildSummary["workflowState"]>(["completed", "failed", "stopped"]);
 
-export function isTerminalAsyncState(state: AsyncStatus["state"]): boolean {
-	return state !== "queued" && state !== "running" && state !== "paused";
+/**
+ * The model an async workflow child reports for itself. Workflow lane records keep only
+ * launch identity, so display projections fall back to the child's own status step.
+ */
+export function readWorkflowChildRunModel(
+	workflowAsyncDir: string,
+	step: { async?: boolean; runId?: string },
+): { model?: string; thinking?: string } | undefined {
+	if (step.async !== true || typeof step.runId !== "string" || path.basename(step.runId) !== step.runId) return undefined;
+	try {
+		const child = readStatus(path.join(path.dirname(workflowAsyncDir), step.runId));
+		const first = Array.isArray(child?.steps) ? child.steps[0] : undefined;
+		const model = typeof first?.model === "string" && first.model ? first.model : undefined;
+		const thinking = typeof first?.thinking === "string" && first.thinking ? first.thinking : undefined;
+		return model || thinking ? { model, thinking } : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+export function withWorkflowChildRunModel<T extends { runId?: string; model?: string; thinking?: string }>(workflowAsyncDir: string, child: T): T {
+	if (child.model && child.thinking) return child;
+	const reported = readWorkflowChildRunModel(workflowAsyncDir, { async: true, runId: child.runId });
+	const model = child.model ?? reported?.model;
+	const thinking = child.thinking ?? reported?.thinking;
+	return { ...child, ...(model ? { model } : {}), ...(thinking ? { thinking } : {}) };
 }
 
 export type WorkflowChildProcessEvidence =
@@ -61,13 +87,14 @@ export function readWorkflowChildEvidence(workflowAsyncDir: string, step: NonNul
 	if (recorded.state === "not-started" && recorded.runId === step.runId && typeof childStatus.error === "string" && childStatus.error) {
 		return { state: "resolved", proof: recorded };
 	}
+	settleUnobservedRunnerExit(childDir, childStatus);
 	const proof = readProcessTerminal(childDir, { runId: step.runId, runnerProcessInstanceId: recorded.runnerProcessInstanceId });
 	if (proof?.state !== "observed" || proof.runId !== step.runId) {
 		const proofState = proof?.state ?? "missing";
 		const bound = childStatus.runId === step.runId && typeof recorded.runnerProcessInstanceId === "string";
 		return {
 			state: !proof || proof.state === "pending" ? "pending" : "unknown",
-			reason: `async workflow child ${label} process-terminal proof is ${proofState}`,
+			reason: `async workflow child ${label} process-terminal proof is ${proofState}${proof?.state === "unknown" && proof.reason ? ` (${proof.reason})` : ""}`,
 			...(bound ? { unresolvedProof: { status: childStatus, proofState } } : {}),
 		};
 	}

@@ -20,7 +20,9 @@ test('configured native model profiles get working shared tools without parent e
       path.join(root, 'tests/support/subagent-tools.mjs'), root, os.homedir(),
     ], {
       cwd: temporary, encoding: 'utf8', timeout: 110000,
-      env: { ...process.env, PI_SDK_ROOT: sdk.getPackageDir(), PI_ASYNC_NATIVE_RUNNER: '1', JITI_ALIAS: JSON.stringify(peers.aliases),
+      env: { ...process.env,
+        NODE_OPTIONS: '--import=' + pathToFileURL(path.join(root, 'scripts/codemode-image-output.mjs')).href,
+        PI_SDK_ROOT: sdk.getPackageDir(), PI_ASYNC_NATIVE_RUNNER: '1', JITI_ALIAS: JSON.stringify(peers.aliases),
         HOME: temporary, USERPROFILE: temporary, PI_CODING_AGENT_DIR: path.join(temporary, '.pi/agent'),
         PI_SUBAGENTS_TEMP_ROOT: path.join(temporary, 'runs') },
     });

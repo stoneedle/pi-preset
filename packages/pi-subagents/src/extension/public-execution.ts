@@ -1,4 +1,5 @@
 import { normalizeWorktreeBaseRef } from "../runs/shared/worktree.ts";
+import { REQUIRE_LAUNCHER_SHAPE_ERROR } from "../runs/shared/runner-launcher.ts";
 
 export interface PublicSubagentExecutionParams {
 	action?: unknown;
@@ -22,6 +23,7 @@ export interface PublicSubagentExecutionParams {
 	config?: unknown;
 	workflow?: unknown;
 	args?: unknown;
+	reuseFrom?: unknown;
 	workflowScript?: unknown;
 	workflowScriptPath?: unknown;
 	sessionOnly?: unknown;
@@ -47,6 +49,7 @@ export interface PublicSubagentExecutionParams {
 	suppressRoutineResultIntercom?: unknown;
 	runFanoutBudget?: unknown;
 	runFanoutAdmitted?: unknown;
+	requireLauncher?: unknown;
 }
 
 export type PublicSubagentExecutionMode = "workflow" | "management";
@@ -65,8 +68,8 @@ export function isWorkflowScriptPath(workflow: string): boolean {
 }
 
 /**
- * Model tool calls supply script text only through workflow: true (the reply block) or a script path.
- * workflowScript remains the internal carrier for slash, prompt-workflow, scheduled, RPC, and named-resource launches.
+ * Model tool calls supply script text through workflow: true (the reply block), a script path, or options.script,
+ * which flattenSubagentToolOptions lowers to workflowScript, the internal carrier for every other launch path too.
  */
 export function removedModelWorkflowFieldError(params: object): string | undefined {
 	if (Object.hasOwn(params, "workflowScript")) return REMOVED_WORKFLOW_SCRIPT;
@@ -111,7 +114,7 @@ export function normalizePublicSubagentExecution<T extends PublicSubagentExecuti
 		return { ok: false, error: "workflow must be true (the ```js workflow block in this reply), a script path containing '/', or a named workflow resource.", mode: "workflow" };
 	}
 	const hasNamedWorkflow = typeof workflow === "string" && !isWorkflowScriptPath(workflow);
-	// workflowScript is the internal script carrier; model tool calls cannot set it.
+	// workflowScript is the internal script carrier; model tool calls set it only through options.script.
 	if (workflow !== undefined && params.workflowScript !== undefined) {
 		return { ok: false, error: "workflow cannot be combined with an internal workflowScript.", mode: "workflow" };
 	}
@@ -120,14 +123,19 @@ export function normalizePublicSubagentExecution<T extends PublicSubagentExecuti
 	if (!hasWorkflowInput && params.args !== undefined) {
 		return { ok: false, error: "args requires workflow.", mode: "workflow" };
 	}
+	if (!hasWorkflowInput && params.reuseFrom !== undefined) {
+		return { ok: false, error: "options.reuseFrom requires a workflow launch.", mode: "workflow" };
+	}
 	const hasCapacityOverride = params.globalConcurrencyLimit !== undefined || params.maxSubagentSpawnsPerRun !== undefined;
 	if (hasCapacityOverride) {
 		const capacityOverrideError = validateWorkflowCapacityOverrides(params);
 		if (capacityOverrideError) return { ok: false, error: capacityOverrideError, mode: params.action === undefined ? "workflow" : "management" };
 		const validatesSpawnBudget = typeof params.action === "string" && params.action.trim() === "validate"
 			&& params.globalConcurrencyLimit === undefined && params.maxSubagentSpawnsPerRun !== undefined;
-		if ((params.action !== undefined && !validatesSpawnBudget) || !hasRawScript) {
-			return { ok: false, error: `Workflow capacity overrides are only supported on top-level ${RAW_SCRIPT_FORMS} calls; validate accepts maxSubagentSpawnsPerRun for static budget checks.`, mode: params.action === undefined ? "workflow" : "management" };
+		// A named workflow runs as a generated script, so it takes the same concurrency cap (#3320).
+		const namedConcurrencyLimit = hasNamedWorkflow && params.maxSubagentSpawnsPerRun === undefined;
+		if ((params.action !== undefined && !validatesSpawnBudget) || (!hasRawScript && !namedConcurrencyLimit)) {
+			return { ok: false, error: `Workflow capacity overrides are only supported on top-level ${RAW_SCRIPT_FORMS} calls; named workflow calls accept globalConcurrencyLimit only; validate accepts maxSubagentSpawnsPerRun for static budget checks.`, mode: params.action === undefined ? "workflow" : "management" };
 		}
 	}
 	if (params.preflight !== undefined && !hasWorkflowInput) {
@@ -159,6 +167,9 @@ export function normalizePublicSubagentExecution<T extends PublicSubagentExecuti
 		return { ok: false, error: "action must be a non-empty management/control action, or omit action and use workflow.", mode: "management" };
 	}
 	const normalizedAction = typeof action === "string" ? action.trim() : undefined;
+	if (params.requireLauncher !== undefined && (normalizedAction !== undefined || hasWorkflowInput || params.tasks !== undefined || params.chain !== undefined || params.parallel !== undefined || params.resume !== undefined)) {
+		return { ok: false, error: REQUIRE_LAUNCHER_SHAPE_ERROR, mode: normalizedAction !== undefined ? "management" : "workflow" };
+	}
 	if (params.baseRef !== undefined && normalizedAction !== undefined && normalizedAction !== "resume" && normalizedAction !== "schedule.create") {
 		return { ok: false, error: "baseRef is only supported for child execution, resume, and schedule.create.", mode: "management" };
 	}

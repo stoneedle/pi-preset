@@ -8,14 +8,14 @@
 
 | 档案 | 优先分配的工作 |
 |---|---|
-| `luna` | 快速检索、代码探索、资料研究、日志归并、明确判据的事实核查和轻量执行 |
-| `terra` | Computer Use、真实界面验收、截图与图像结果评估、前端小步微调；也做常规实现、规格核对和独立评审 |
-| `sol` | 复杂实现、调试、重构、跨模块方案、集成与合并；也可独立评审 |
-| `astra` | 复杂推理、架构取舍、深度代码审阅、关键证据核查和独立咨询；必要时在任务授权内验证或实施关键改动 |
+| `luna` | 快速检索、代码探索、资料研究、日志归并和事实核查 |
+| `terra` | Computer Use、真实界面验收、截图评估与规格核对 |
+| `sol` | 独立代码评审、跨模块方案和疑难问题分析 |
+| `astra` | 复杂推理、架构取舍、深度代码审阅、关键证据核查和独立咨询 |
 
 选档案后使用其默认模型与思考等级，不为切换职责再覆盖模型。用户明确指定模型时，核对注册表中的完整名称及所需工具；续接已有工作沿用保存的模型。
 
-档案的工具能力不是操作授权。只读工作在 task 中明确只读及允许的采证方式；实施、命令、设备、验证及研究笔记写入按本次授权执行，不因档案名称固定成只读或写入角色。同一个档案可以服务多种职责，但独立评审使用新的 fresh 会话，不让实现者续接自己的线程充当独立审阅者。
+档案的工具能力不是操作授权。只读工作在 task 中明确只读及允许的采证方式；命令、设备、验证及研究笔记写入按本次授权执行，不因档案名称固定成只读或写入角色。同一个档案可以服务多种职责，但独立评审使用新的 fresh 会话，不让实现者续接自己的线程充当独立审阅者。
 
 ## 现有技能的接入
 
@@ -23,10 +23,9 @@
 
 | 技能或流程 | 本机分配 |
 |---|---|
-| `grilling` 的事实调查、`improve-codebase-architecture` 的探索 | `luna` 调查；需要复杂归因或边界判断时选 `astra` |
+| `improve-codebase-architecture` 的探索 | `luna` 调查；需要复杂归因或边界判断时选 `astra` |
 | `research`、`wayfinder` 的研究 | `luna` 完成研究与笔记；关键结论可按任务要求由 `astra` 核查。子代理直接完成研究契约，不再次启动研究子代理 |
-| `implement-spec` 的 exploration / implementer / merger / fixes | 探索按上述分工；常规实现、界面操作和前端小步调优优先 `terra`，复杂实现与集成优先 `sol`；合并在独立交接与授权边界内进行 |
-| `code-review` 的 Standards / Spec 两轴 | 默认 `astra` 审规范与结构，`terra` 审需求和实际行为；两个 fresh 会话，保留两轴的只读与报告契约，验证操作另按任务授权 |
+| `code-review` 的 Standards / Spec 两轴 | 默认各用一个独立的 `sol` fresh 会话，分别审规范与结构、需求和实际行为，保留两轴的只读与报告契约，验证操作另按任务授权 |
 | `codebase-design` 的 Design It Twice | 从 `astra`、`sol`、`terra` 分配至少三个不同约束的独立方案；通过批次排队遵守并发配置 |
 | `council-mode` / `/council` | 按问题选择两个或三个不同模型档案，task 明确只读；不另外创建 council 专用副本。用户指定名单时核对当前可执行档案 |
 | Impeccable 的 documenter / asset-producer / finish-reviewer | 保留 `impeccable-documenter`、`impeccable-asset-producer`、`impeccable-finish-reviewer`，分别承载独立技能契约；按 [Impeccable 接入说明](impeccable-agents.md) 交接 |

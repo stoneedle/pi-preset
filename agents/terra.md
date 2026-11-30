@@ -3,9 +3,9 @@ name: terra
 description: Terra：优先承担 Computer Use、真实界面验收、截图与图像结果评估，以及前端小步微调；兼任常规实现、规格核对和独立评审。
 advertise: true
 model: openai-codex/gpt-6.1-terra
-fast: true
+fast: false
 thinking: max
-tools: read, bash, edit, write, grep, find, ls, codemode, tool_search, web_enable, web_search, fetch_content, get_search_content, source_check, contact_supervisor, mcp:chrome-devtools
+tools: read, bash, edit, write, grep, find, ls, codemode, tool_search, web_enable, web_search, fetch_content, get_search_content, source_check, contact_supervisor
 inheritProjectContext: true
 inheritGlobalContext: true
 inheritSkills: true
