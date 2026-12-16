@@ -60,8 +60,8 @@ class JvmConfigTest(unittest.TestCase):
         with (patch.object(dev.runtime, 'settings', return_value={}),
               patch.object(dev.runtime, 'ROOT', Path.cwd(), create=True)):
             options = dev.runtime.configured_spec('backend', initializing=True)['jvm_options']
-        self.assertIn('-Xms512m', options)
-        self.assertIn('-Xmx2g', options)
+        self.assertIn('-Xms2g', options)
+        self.assertIn('-Xmx4g', options)
         self.assertIn('-Dfile.encoding=UTF-8', options)
         self.assertIn('-Dspring.devtools.restart.enabled=false', options)
 

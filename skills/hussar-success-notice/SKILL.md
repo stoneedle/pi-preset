@@ -35,8 +35,6 @@ Hussar 重启需要 10 分钟以上，优先 `apply backend` 热更；返回 `re
 
 Pi 直接用 bash 调用，不设工具 timeout、不套 Codemode，等待最终 JSON。宿主分段返回而调用仍在运行时，接续原调用；用户中断等待后，按其新指令行动，不自动恢复搭车。Codex 使用[调用模板](references/codex.md)。
 
-`ready` 返回服务地址。服务操作失败时报告返回原因，不自动重试、重启或转入排错流程；`apply` 明确返回当前实例无法热更时，按上述分界继续处理新进程加载。
+`ready` 返回服务地址。`apply` 明确返回当前实例无法热更时，按上述分界继续处理新进程加载。
 
-## 初始化与 JVM 配置
-
-首次接入或调整本机配置时读取[接入说明](references/install.md)。后端未显式配置 JVM 参数时使用[默认 JVM 模板](assets/jvm.config.json)（`-Xms512m -Xmx2g`）；通过 `init backend --profile` 导入项目本地配置。已有 `backend_jvm_options` 整体覆盖默认数组，调整时保留业务自定义参数。Xmx 只限制 Java 堆，不是进程总内存上限；修改只在下次启动生效，`init` 不重启服务。
+仅在本技能脚本自身异常或后端启动失败时，读取[启动排障](references/backend-repair.md)，先认领再排障。

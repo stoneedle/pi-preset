@@ -27,7 +27,7 @@ python "<技能目录>/scripts/dev.py" init [backend|frontend|all]
 
 ## JVM 内存
 
-[默认 JVM 参数](../assets/jvm.config.json)提供 `-Xms512m -Xmx2g`、UTF-8 与禁用 DevTools 自动重启。`backend_jvm_options` 整体替换默认数组；修改时保留业务 `-D` 属性与 agent 参数。`backend_args` 配置应用启动参数。
+[默认 JVM 参数](../assets/jvm.config.json)提供 `-Xms2g -Xmx4g`、UTF-8 与禁用 DevTools 自动重启。`backend_jvm_options` 整体替换默认数组；修改时保留业务 `-D` 属性与 agent 参数。`backend_args` 配置应用启动参数。
 
 Xmx 仅限制 Java 堆，不是进程总内存上限。修改供下一次启动使用，不自动重启当前实例。
 

@@ -29,6 +29,8 @@ ASSETS = Path(__file__).resolve().parents[1] / 'assets'
 MAIN_CLASS = 'com.jxdinfo.hussar.example.HussarApplication'
 SUCCESS_MARKER = 'HussarApplication is success'
 BACKEND_TIMEOUT_SECONDS = 1800
+STOP_GRACE_SECONDS = 10
+FORCE_STOP_SECONDS = 3
 PROJECT_SETTINGS = Path('.hussar/dev.json')
 MODULE_DEFAULTS = {'backend': 'hussar-web', 'frontend': 'hussar-front'}
 CONFIG_KEYS = frozenset(('backend_main_class', 'backend_jvm_options', 'backend_args', 'backend_success_marker',
@@ -689,6 +691,52 @@ def mirror_console(run, stopped):
                 stopped.wait(0.1)
 
 
+def force_stop(identity, deadline):
+    if not process_alive(identity):
+        return
+    killed = subprocess.run(['taskkill.exe', '/PID', str(identity['pid']), '/T', '/F'],
+                            capture_output=True, timeout=min(FORCE_STOP_SECONDS, remaining(deadline)),
+                            creationflags=subprocess.CREATE_NO_WINDOW)
+    if killed.returncode and process_alive(identity):
+        raise RuntimeError(f"无法停止受管进程 {identity['pid']}")
+
+
+def wait_backend_exit(process, identity, run):
+    """在本实例独立控制台发送 Ctrl+C，让 JVM 执行退出钩子。"""
+    stop_deadline = None
+
+    def interrupt(signum, frame):
+        nonlocal stop_deadline
+        if stop_deadline is None:
+            stop_deadline = time.monotonic() + STOP_GRACE_SECONDS
+
+    previous = signal.signal(signal.SIGINT, interrupt)
+    try:
+        while process.poll() is None:
+            cancelled = read_json(run / 'cancelled.json')
+            if cancelled and stop_deadline is None:
+                # 与控制器共用同一次停止请求的预算，不从宿主观察到请求时重新计时。
+                budget = max(0, min(STOP_GRACE_SECONDS,
+                                   cancelled['at'] + STOP_GRACE_SECONDS - time.time()))
+                stop_deadline = time.monotonic() + budget
+                kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+                kernel.GenerateConsoleCtrlEvent.argtypes = [wintypes.DWORD, wintypes.DWORD]
+                kernel.GenerateConsoleCtrlEvent.restype = wintypes.BOOL
+                if not kernel.GenerateConsoleCtrlEvent(0, 0):
+                    log_line(run, f'无法发送 Ctrl+C：{ctypes.WinError(ctypes.get_last_error())}')
+                    stop_deadline = time.monotonic()
+            if stop_deadline is not None and time.monotonic() >= stop_deadline:
+                force_stop(identity, time.time() + FORCE_STOP_SECONDS)
+                return process.wait(timeout=FORCE_STOP_SECONDS)
+            try:
+                return process.wait(timeout=0.05)
+            except subprocess.TimeoutExpired:
+                pass
+        return process.wait()
+    finally:
+        signal.signal(signal.SIGINT, previous)
+
+
 def serve(service, run):
     os.environ.update(read_json(run / 'environment.json'))
     host = {'helper': self_identity(), 'phase': 'preparing', 'terminal_session': os.environ.get('WT_SESSION')}
@@ -710,9 +758,17 @@ def serve(service, run):
         log_file = run / 'console.log'
         log_offset = log_file.stat().st_size
         with log_file.open('ab', buffering=0) as log:
+            if service == 'backend':
+                # 清除可能从启动者继承的 Ctrl+C 忽略标志，再让 Java 继承。
+                kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+                kernel.SetConsoleCtrlHandler.argtypes = [wintypes.LPVOID, wintypes.BOOL]
+                kernel.SetConsoleCtrlHandler.restype = wintypes.BOOL
+                if not kernel.SetConsoleCtrlHandler(None, False):
+                    raise ctypes.WinError(ctypes.get_last_error())
+            # Java 必须继承本实例控制台的 Ctrl+C；新进程组会禁用它。
             process = subprocess.Popen(launch['command'], cwd=launch['cwd'], env=env, stdin=subprocess.DEVNULL,
                                        stdout=log, stderr=subprocess.STDOUT,
-                                       creationflags=subprocess.CREATE_NEW_PROCESS_GROUP)
+                                       creationflags=0 if service == 'backend' else subprocess.CREATE_NEW_PROCESS_GROUP)
             identity = process_identity(process.pid)
             if not identity:
                 write_json(run / 'process.json', {**host, 'phase': 'failed', 'exit_code': process.wait()})
@@ -721,16 +777,19 @@ def serve(service, run):
             if service == 'backend':
                 monitor = threading.Thread(target=observe_backend, args=(run, identity, log_offset, stopped), daemon=True)
                 monitor.start()
-            try:
-                code = process.wait()
-            except KeyboardInterrupt:
-                process.send_signal(signal.CTRL_BREAK_EVENT)
+            if service == 'backend':
+                code = wait_backend_exit(process, identity, run)
+            else:
                 try:
-                    code = process.wait(timeout=10)
-                except subprocess.TimeoutExpired:
-                    subprocess.run(['taskkill.exe', '/PID', str(process.pid), '/T', '/F'], capture_output=True,
-                                   timeout=10, creationflags=subprocess.CREATE_NO_WINDOW)
-                    code = process.wait(timeout=10)
+                    code = process.wait()
+                except KeyboardInterrupt:
+                    process.send_signal(signal.CTRL_BREAK_EVENT)
+                    try:
+                        code = process.wait(timeout=10)
+                    except subprocess.TimeoutExpired:
+                        subprocess.run(['taskkill.exe', '/PID', str(process.pid), '/T', '/F'], capture_output=True,
+                                       timeout=10, creationflags=subprocess.CREATE_NO_WINDOW)
+                        code = process.wait(timeout=10)
             write_json(run / 'process.json', {**host, 'child': identity, 'phase': 'stopped', 'exit_code': code})
             return code
     except (Cancelled, TimeoutError) as error:
@@ -822,17 +881,20 @@ def wait_ready(service, run, deadline):
 
 
 def discard(run, deadline):
-    write_json(run / 'cancelled.json', {'at': time.time()})
+    requested_at = time.time()
+    write_json(run / 'cancelled.json', {'at': requested_at})
     process = read_json(run / 'process.json')
+    spec = read_json(run / 'run.json')
+    if spec.get('service') == 'backend':
+        # 总操作预算很短时，先为必要的强制终止保留执行时间。
+        graceful_until = min(deadline - FORCE_STOP_SECONDS, requested_at + STOP_GRACE_SECONDS)
+        while (process_alive(process.get('child')) and process_alive(process.get('helper')) and
+               time.time() < graceful_until):
+            time.sleep(min(0.05, max(0, graceful_until - time.time())))
     identities = [read_json(run / 'compile-process.json'), process.get('helper'), process.get('child')]
     for identity in identities:
-        if process_alive(identity):
-            killed = subprocess.run(['taskkill.exe', '/PID', str(identity['pid']), '/T', '/F'],
-                                    capture_output=True, timeout=min(10, remaining(deadline)),
-                                    creationflags=subprocess.CREATE_NO_WINDOW)
-            if killed.returncode and process_alive(identity):
-                raise RuntimeError(f"无法停止受管进程 {identity['pid']}")
-    port = read_json(run / 'run.json').get('spec', {}).get('port')
+        force_stop(identity, deadline)
+    port = spec.get('spec', {}).get('port')
     child_pid = (process.get('child') or {}).get('pid')
     # taskkill 返回不代表进程退出和本轮监听撤销已完成。
     while any(process_alive(identity) for identity in identities) or (
