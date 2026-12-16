@@ -32,7 +32,7 @@ export class FolioReviewJobs {
   }
   transport() {
     const provider = this.provider();
-    if (!provider?.followUp) throw new Error('Folio requires the agy provider with conversation continuation.');
+    if (!provider?.followUp) throw new Error('Folio requires an execution provider with conversation continuation.');
     return provider;
   }
   async start(input) {
@@ -47,7 +47,7 @@ export class FolioReviewJobs {
     this.store(job);
     try {
       // Deliberately discard the generic runner prompt: it contains the later input path.
-      const prompt = `${this.role}\n\n当前只看以下实际截图，自由记录第一眼的视觉判断。后续材料由宿主在首读完成后提供。\n${request.screenshots.join('\n')}`;
+      const prompt = `${this.role}\n\n当前只读取并查看以下实际截图，自由记录第一眼的视觉判断。后续材料由宿主在首读完成后提供。\n${request.screenshots.join('\n')}`;
       const child = await this.transport().start({ ...job.execution, prompt, promptDigest: digest(prompt) });
       job.child = child.providerJobId;
       job.stage = 'first-look';
@@ -65,7 +65,7 @@ export class FolioReviewJobs {
     return this.handle(job);
   }
   readReply(result, stage) {
-    if (result.state !== 'completed') throw new Error(`agy ${stage}: ${result.state}; ${result.failureCode ?? ''}; ${result.failureMessage ?? ''}`);
+    if (result.state !== 'completed') throw new Error(`Folio ${stage}: ${result.state}; ${result.failureCode ?? ''}; ${result.failureMessage ?? ''}`);
     const reply = result.artifactPath ? readFileSync(result.artifactPath, 'utf8') : result.output;
     if (typeof reply !== 'string' || !reply.trim()) throw new Error('Folio received an empty reply.');
     return reply;

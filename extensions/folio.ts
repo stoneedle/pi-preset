@@ -1,14 +1,16 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync, realpathSync, statSync, unlinkSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { createHash, randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { Type } from 'typebox';
 import { StringEnum } from '@earendil-works/pi-ai';
-import { withFileMutationQueue, type ExtensionAPI } from '@earendil-works/pi-coding-agent';
+import * as sdk from '@earendil-works/pi-coding-agent';
+import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
 import type { RuntimeAgentDefinition, RuntimeAgentRegistrationRequest } from '../packages/pi-subagents/src/api/agents.ts';
 import { getExternalJobProvider, registerExternalJobProvider } from '../packages/pi-subagents/src/api/external-job-provider.ts';
 import { FolioReviewJobs } from '../skills/folio/scripts/review-job.mjs';
+import { FolioExecutionJobs, createPiSession } from '../skills/folio/scripts/execution-job.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const reference = join(root, 'skills', 'folio', 'references');
@@ -43,14 +45,35 @@ function principleSources(projectRoot: string, files: string[], extra: string[],
 export default function folio(pi: ExtensionAPI) {
   let registrations: { dispose(): void }[] = [];
   let ready = false;
+  let executionJobs: FolioExecutionJobs[] = [];
   const unsubscribeReady = pi.events.on('subagents:rpc:v1:ready', () => { ready = true; });
   const clear = () => { registrations.forEach(r => r.dispose()); registrations = []; };
 
-  pi.on('session_start', () => {
+  pi.on('session_start', async (_event, ctx) => {
+    await Promise.all(executionJobs.map(jobs => jobs.close()));
     clear();
+    const settings = pi.getSettings() as { subagents?: { defaultExtensions?: string[] }; folio?: { designer?: unknown; reviewer?: unknown } };
+    const extensionPaths = (settings.subagents?.defaultExtensions ?? [])
+      .map(path => path.startsWith('~/') ? join(homedir(), path.slice(2)) : resolve(root, path));
+    executionJobs = ['designer', 'reviewer'].map(role => new FolioExecutionJobs({
+      name: role === 'designer' ? 'folio-design' : 'folio-review-execution',
+      root: join(tmpdir(), 'pi-folio-executions', role),
+      config: () => settings.folio?.[role as 'designer' | 'reviewer'],
+      provider: () => getExternalJobProvider('agy'),
+      createSession: launch => createPiSession(sdk, { ...launch, requireImages: role === 'reviewer' }, extensionPaths, ctx.modelRegistry),
+    }));
+    const [designJobs, reviewExecution] = executionJobs;
+    registrations.push({ dispose: registerExternalJobProvider(designJobs) });
+    const offStop = pi.events.on('subagent:child-status', async (event: any) => {
+      if (event.status === 'stopping' || event.status === 'stopped') await Promise.all(executionJobs.map(jobs => jobs.cancelRun(event.childRunId ?? event.runId)));
+    });
+    const offTerminal = pi.events.on('subagent:process-terminal', async (event: any) => {
+      if (event.state === 'observed') await Promise.all(executionJobs.map(jobs => jobs.cancelRun(event.runId)));
+    });
+    registrations.push({ dispose() { offStop(); offTerminal(); } });
     const collaboration = read(join(root, 'packages', 'agy-gemini', 'collaboration.md'));
     const reviewJobs = new FolioReviewJobs({ root: join(tmpdir(), 'pi-folio-jobs'),
-      provider: () => getExternalJobProvider('agy'), role: read(join(reference, 'reviewer.md')) });
+      provider: () => reviewExecution, role: read(join(reference, 'reviewer.md')) });
     registrations.push({ dispose: registerExternalJobProvider(reviewJobs) });
     for (const [phase, role] of [['design', 'designer'], ['review', 'reviewer']] as const) {
       const definition: RuntimeAgentDefinition = {
@@ -58,7 +81,7 @@ export default function folio(pi: ExtensionAPI) {
         systemPrompt: [...(phase === 'design' ? [collaboration] : []), read(join(reference, `${role}.md`))].join('\n\n'),
         systemPromptMode: 'replace', inheritProjectContext: false, inheritGlobalContext: false, inheritSkills: false,
         defaultContext: 'fresh', defaultAsync: true, acceptanceRole: 'read-only',
-        runner: { type: 'external-job', provider: phase === 'review' ? 'folio-review' : 'agy' },
+        runner: { type: 'external-job', provider: phase === 'review' ? 'folio-review' : 'folio-design' },
       };
       const request: RuntimeAgentRegistrationRequest = { version: 1, name: roles[phase], definition };
       pi.events.emit('pi-subagents:runtime-agent-register:v1', request);
@@ -84,7 +107,7 @@ export default function folio(pi: ExtensionAPI) {
 
   pi.registerTool({
     name: 'folio_handoff', label: 'Folio', exposure: 'deferred', executionMode: 'sequential',
-    description: '向 Gemini 交接设计，或对正式实现做一次 fresh 全面 UI/UX 审阅。先盲读截图，再结合源码与交互检查方案、文案、动效、视觉及 coding standards；不裁定业务规则。自动收集规范，原稿由现有 runner 保存；返回后台 run，接单不等于完成。',
+    description: '向 designer 交接设计，或对正式实现做一次 fresh 全面 UI/UX 审阅。先盲读截图，再结合源码与交互检查方案、文案、动效、视觉及 coding standards；不裁定业务规则。自动收集规范，原稿由现有 runner 保存；返回后台 run，接单不等于完成。',
     parameters: Type.Object({
       phase: StringEnum(['design', 'review'] as const),
       brief: Type.String({ description: '本次页面目标、用户原话与有效决定、必要事实；审阅时附运行与交互入口、已有自测结果及未验证范围。' }),
@@ -111,7 +134,7 @@ export default function folio(pi: ExtensionAPI) {
       const directory = join(tmpdir(), 'pi-folio', ctx.sessionManager.getSessionId());
       const reviewKey = createHash('sha256').update(implementation ?? '').digest('hex');
       const marker = join(directory, `${reviewKey}.review.json`);
-      return withFileMutationQueue(marker, async () => {
+      return sdk.withFileMutationQueue(marker, async () => {
         if (signal?.aborted) throw new Error('交接已取消，尚未派发，不消耗审阅轮次。');
         const reviewed = ctx.sessionManager.getEntries().some(entry => entry.type === 'custom'
           && entry.customType === 'folio-review-dispatched' && (entry.data as any)?.implementation === implementation);
@@ -156,5 +179,5 @@ export default function folio(pi: ExtensionAPI) {
     const calls = [input, ...(input.tasks ?? []), ...(input.chain ?? []).flatMap((step: any) => step.parallel ?? [step])];
     if (calls.some((call: any) => Object.values(roles).includes(call.agent))) return { block: true, reason: 'Folio 角色通过 folio_handoff 接收材料与身份；reviewer始终fresh且只审一次。' };
   });
-  pi.on('session_shutdown', () => { clear(); unsubscribeReady(); ready = false; });
+  pi.on('session_shutdown', async () => { await Promise.all(executionJobs.map(jobs => jobs.close())); executionJobs = []; clear(); unsubscribeReady(); ready = false; });
 }

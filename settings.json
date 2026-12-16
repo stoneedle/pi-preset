@@ -1,7 +1,7 @@
 {
   "defaultProvider": "openai-codex",
-  "defaultModel": "gpt-6.1-sol",
-  "defaultThinkingLevel": "high",
+  "defaultModel": "gpt-6.3-astra",
+  "defaultThinkingLevel": "low",
   "transport": "auto",
   "defaultTools": [
     "+codemode"
@@ -17,7 +17,7 @@
     "../preset/packages/pi-model-system-prompt",
     "npm:pi-web-access@0.48.0",
     "npm:pi-codex-image-gen@0.3.2",
-    "npm:@calesennett/pi-codex-fast@0.1.14",
+    "npm:@calesennett/pi-codex-fast@0.1.16",
     "npm:pi-compact-transcript@0.12.0",
     "../preset/packages/pi-goal",
     "npm:pi-local-stats@0.0.4"
@@ -43,6 +43,18 @@
         "model": "openai-codex/gpt-6.1-terra",
         "thinking": "max"
       }
+    }
+  },
+  "folio": {
+    "designer": {
+      "backend": "pi",
+      "model": "ruoli/gemini-4-neon",
+      "thinking": "high"
+    },
+    "reviewer": {
+      "backend": "pi",
+      "model": "openai-codex/gpt-6.2-astra",
+      "thinking": "high"
     }
   },
   "compaction": {
@@ -71,16 +83,15 @@
     "openai/gpt-6-cyber",
     "openai/gpt-6.1-sol",
     "openai/gpt-6.2-astra",
-    "openai/gpt-daybreak-blue-latest",
-    "openai/gpt-daybreak-red-latest"
+    "ruoli/gemini-4-neon",
+    "openai-codex/gpt-6.3-astra"
   ],
   "pi-codex-fast": {
-    "enabled": true,
-    "mode": "fast"
+    "mode": "off"
   },
   "hideThinkingBlock": true,
   "outputPad": 0,
-  "lastChangelogVersion": "1.7.0",
+  "lastChangelogVersion": "1.10.0",
   "extensionChangelogVersions": {
     "{\"source\":\"../preset/packages/pi-subagents\",\"scope\":\"user\"}": "0.90.0",
     "{\"source\":\"npm:pi-web-access@0.37.0\",\"scope\":\"user\"}": "0.37.0",

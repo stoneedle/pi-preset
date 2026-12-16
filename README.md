@@ -81,9 +81,11 @@ Impeccable 的三个角色由 `extensions/impeccable-agents.ts` 按需注册，�
 
 ## Folio · 展页
 
-用户显式使用或双方就大型界面规划达成合意后，由 [folio](skills/folio/SKILL.md) 接入 Gemini，作为整体方案、文案、交互与视觉顾问；主 session 整理规格、自主实现并验证业务行为，实施阶段不设原则阅读或逐项合规流程。按规模、用户倾向与授权交设计稿、执行 imagegen 或直接实施。正式实现强制一次 fresh 全面 UI/UX review，完整应用全局原则与项目 coding standards，找全范围内有据缺陷；不裁定业务规则，不代表不审用户可感知的行为。全部错误修完并确认整体后交链接，不以“修一轮”代替完成。
+用户显式使用或双方就大型界面规划达成合意后，由 [folio](skills/folio/SKILL.md) 接入 designer，作为整体方案、文案、交互与视觉顾问；主 session 整理规格、自主实现并验证业务行为，实施阶段不设原则阅读或逐项合规流程。按规模、用户倾向与授权交设计稿、执行 imagegen 或直接实施。正式实现强制一次 fresh 全面 UI/UX review，完整应用全局原则与项目 coding standards，找全范围内有据缺陷；不裁定业务规则，不代表不审用户可感知的行为。全部错误修完并确认整体后交链接，不以“修一轮”代替完成。
 
-[Folio 扩展](extensions/folio.ts) 自动收集角色、原则与设计完成度入口。[审阅 provider](skills/folio/scripts/review-job.mjs) 在同一个 fresh Gemini 会话内先只给图片保存第一印象，再续接目标、全部规范、源码、运行入口与检查结果，审查完整交互和动态状态；截图首读不限制后续范围。Designer 与 reviewer 自主选择内容和形式，不设 JSON、固定章节或报告模板；宿主原样保存回复与产物链接。原则有价值才交独立文档及链接，必要时主 agent 忠实落盘；文档供用户看，主 agent 不必读。未派发取消不消耗本轮，已派发故障保留现场而不自动重派。收到 HTML 源码时忠实保存、打开确认后交付。安装验证不调用商业模型或生成图片。
+[Folio 扩展](extensions/folio.ts) 自动收集角色、原则与设计完成度入口。[统一执行层](skills/folio/scripts/execution-job.mjs) 供 Folio 与独立 designer 共用，按 `settings.json` 的 `folio.designer`、`folio.reviewer` 分别选择 `pi` 或 `agy`；Pi 使用已注册的供应商、模型与凭证，agy 使用既有 CLI 接入。失败直接报告，不自动换后端或模型；续聊固定沿用原配置与会话。[审阅 provider](skills/folio/scripts/review-job.mjs) 在同一个 fresh 会话内先只给图片保存第一印象，再续接目标、全部规范、源码、运行入口与检查结果，审查完整交互和动态状态；截图首读不限制后续范围。Designer 与 reviewer 自主选择内容和形式，不设 JSON、固定章节或报告模板；宿主原样保存回复与产物链接。原则有价值才交独立文档及链接，必要时主 agent 忠实落盘；文档供用户看，主 agent 不必读。审阅未派发取消不消耗本轮，已派发故障保留现场而不自动重派。收到 HTML 源码时忠实保存、打开确认后交付。安装验证不调用商业模型或生成图片。
+
+切换时只修改对应角色的执行配置，再 `/reload`；当前选择见 [settings.json](settings.json)。`pi` 配置形如 `{ "backend": "pi", "model": "provider/modelId", "thinking": "high" }`，`model` 与 Pi `/model` 中的 ID 一致。`agy` 配置形如 `{ "backend": "agy", "model": "gemini-4-hydrogen-xhigh" }`，ID 以 `agy models` 为准；省略 `model` 使用 agy 适配器默认模型，`thinking` 仅适用于 Pi。两种接入都保留 30 分钟执行上限，后端或模型不可用时不会转派。审阅所选 Pi 模型须支持图片；只注册为文本输入的模型不能读取截图像素。
 
 审阅标准可独立调整：[设计输入](skills/folio/references/facts.md)、[品味](skills/folio/references/taste.md)、[设计稿完成度](skills/folio/references/design-quality.md)、[视觉底线](skills/folio/references/visual-baseline.md)、[全局原则](references/frontend-principles.md)、[原则建议写作](references/design-principle-writing.md)和[交接接口](skills/folio/references/protocol.md)。候选原则由用户另行决定，不进入本轮修复。改动 /reload 后生效，已运行任务保持原契约；实际环境变更须告知用户。
 
@@ -117,7 +119,7 @@ Fast 仍按共享设置从 npm 安装，不在这里分发完整源码。Pi Web 
 
 - 向网页提供当前速度、可用速度与切换接口。
 - 将选择记录在当前 Pi 会话中，恢复会话时恢复速度。
-- 网页切换不改其他会话的速度，也不写全局默认值。
+- 终端与网页切换均只记录当前会话，不改其他会话的速度，也不写全局默认值；升级前已保存的会话选择继续有效。
 - 模型支持与服务档位完全沿用已固定版本的上游名单；本地适配只负责会话接口，不添加模型或改变默认速度。
 
 Pi Web 的服务、构建、更新和数据边界见 [包说明](packages/pi-web/README.md)；Gemini 协作见 [适配器说明](packages/agy-gemini/README.md)。

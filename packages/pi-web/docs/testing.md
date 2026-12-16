@@ -82,6 +82,8 @@ npx playwright test --workers=2
 
 ## 原生集成
 
+Fast 插件升级后，在包根目录运行 `node e2e/integration/fast.test.mjs "$HOME/.pi/agent/npm/node_modules/@calesennett/pi-codex-fast"`，使用真实 Pi SDK 与已安装插件，离线检查手机端控制接口、会话隔离／恢复、升级前选择、资源重载，以及 6.3 Astra 在两个 OpenAI provider 下的请求档位；不请求模型或改动真实设置。
+
 `make e2e` 在浏览器矩阵之前串行运行 `e2e/native/*.test.mjs`，避免多个真实 Pi 启动、前端二次构建和浏览器进程争抢资源，使宿主退休等短时序断言失真；单个用例内要求的多原生实例并发仍保留：
 
 - `codex-usage.test.mjs`：真实 Pi SDK 读取隔离 OAuth 凭据，覆盖未登录、API key 非订阅登录、有效凭据与无效凭据，不加载扩展、不创建会话／执行器或复制凭据。Go 接口测试覆盖网页鉴权、上游认证、投影白名单、并发合并与缓存、失败不泄露凭据／伪造额度；不访问真实订阅账号。

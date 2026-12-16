@@ -6,10 +6,10 @@ import { pathToFileURL } from 'node:url';
 import { createHash, randomUUID } from 'node:crypto';
 
 const hash = (value) => createHash('sha256').update(value).digest('hex');
-const originalHash = '8f692d8e35280c9363a69e317b36c4c5bad47b79625ef5accf9e5a0c227bf2a4';
-const patchedHash = 'f42b9b7fcfbef86e5bb9ac214b4b35143003ff2d2ef8c219009351478f2ab1c2';
+const originalHash = '86f0525c84840ddbc4ff12ff44386a16d1e25c9f61b77b872e0aa6323312d11e';
+const patchedHash = 'c7b10ec75a73bab870d07b21663b183c7821c283dafada38f17ac2bb3bbd1ca0';
 
-// Add the reviewed v2 session interface without copying the upstream model rules.
+// Expose the reviewed v2 interface; upstream owns model rules and session writes.
 export function patchFastInterface(source) {
   if (hash(source) === patchedHash) return source;
   if (hash(source) !== originalHash)
@@ -19,22 +19,24 @@ export function patchFastInterface(source) {
     if (patched.split(before).length !== 2) throw new Error('Reviewed Fast interface patch did not match exactly');
     patched = patched.replace(before, after);
   };
-  replace('function supportsSpeedMode(ctx: ExtensionContext, mode: SpeedMode): boolean {\n\tif (mode === SPEED_MODE.OFF) return false;\n\tconst modelName = currentModelName(ctx);',
-    'function supportsSpeedMode(modelName: string | undefined, mode: SpeedMode): boolean {\n\tif (mode === SPEED_MODE.OFF) return false;');
-  replace('\tlet settingsWriteQueue: Promise<void> = Promise.resolve();', `\tlet settingsWriteQueue: Promise<void> = Promise.resolve();
+  // Read selections already saved by the previous local interface without rewriting history.
+  replace('entry.type === "custom" && entry.customType === SETTINGS_KEY,',
+    'entry.type === "custom" &&\n\t\t\t\t(entry.customType === SETTINGS_KEY || entry.customType === "pi-codex-fast:mode"),');
+  replace('const mode = parseSpeedMode(entry.data);',
+    'const mode = parseSpeedMode(entry.customType === SETTINGS_KEY ? entry.data : asObject(entry.data)?.mode);');
+  replace('\tlet speedMode: SpeedMode = "off";', `\tlet speedMode: SpeedMode = "off";
 \tlet stateReady = false;
 \tlet activeContext: ExtensionContext | undefined;
 
 \tfunction publishState(request: Record<string, unknown>, error?: string): void {
 \t\tconst model = typeof request.model === "string" ? request.model : undefined;
-\t\tconst availableModes: SpeedMode[] = [SPEED_MODE.OFF];
-\t\tif (supportsSpeedMode(model, SPEED_MODE.FAST)) availableModes.push(SPEED_MODE.FAST);
-\t\tif (supportsSpeedMode(model, SPEED_MODE.ULTRAFAST)) availableModes.push(SPEED_MODE.ULTRAFAST);
-\t\tconst applied = stateReady && supportsSpeedMode(model, speedMode);
+\t\tconst availableModes: SpeedMode[] = ["off"];
+\t\tif (serviceTier("fast", model)) availableModes.push("fast");
+\t\tif (serviceTier("ultrafast", model)) availableModes.push("ultrafast");
 \t\tpi.events.emit("pi-codex-fast:state", {
 \t\t\tversion: 2, requestId: request.requestId, model: request.model,
 \t\t\tmode: stateReady ? speedMode : null, availableModes: stateReady ? availableModes : null,
-\t\t\tserviceTier: applied ? (speedMode === SPEED_MODE.FAST ? "priority" : SPEED_MODE.ULTRAFAST) : null,
+\t\t\tserviceTier: stateReady ? (serviceTier(speedMode, model) ?? null) : null,
 \t\t\t...(error ? { error } : {}),
 \t\t});
 \t}
@@ -53,32 +55,29 @@ export function patchFastInterface(source) {
 \t\tif (!stateReady || !activeContext || request.model !== (currentModelName(activeContext) ?? null)) {
 \t\t\tpublishState(request, "速度状态尚未就绪"); return;
 \t\t}
-\t\tconst target = request.mode;
-\t\tif ((target !== SPEED_MODE.OFF && target !== SPEED_MODE.FAST && target !== SPEED_MODE.ULTRAFAST) ||
-\t\t\t(target !== SPEED_MODE.OFF && !supportsSpeedMode(currentModelName(activeContext), target))) {
+\t\tconst target = parseSpeedMode(request.mode);
+\t\tif (target === undefined || (target !== "off" && !serviceTier(target, currentModelName(activeContext)))) {
 \t\t\tpublishState(request, "当前模型不支持所选速度"); return;
 \t\t}
-\t\tif (target !== speedMode) setSpeedMode(target, activeContext, { persist: false, notify: false });
+\t\tif (target !== speedMode) setSpeedMode(target, activeContext);
 \t\tpublishState(request);
-\t});`);
+\t});
+
+\tfunction setSpeedMode(mode: SpeedMode, ctx: ExtensionContext): void {
+\t\tpi.appendEntry(SETTINGS_KEY, mode);
+\t\tspeedMode = mode;
+\t\tupdateStatus(ctx);
+\t}`);
   replace('\tfunction updateStatus(ctx: ExtensionContext): void {\n\t\tif (!ctx.hasUI) return;',
     '\tfunction updateStatus(ctx: ExtensionContext): void {\n\t\tactiveContext = ctx;\n\t\tpi.events.emit("pi-codex-fast:changed", { version: 2 });\n\t\tif (!ctx.hasUI) return;');
-  replace('\t\tspeedMode = mode;\n\t\tif (options?.persist', '\t\tspeedMode = mode;\n\t\tpi.appendEntry("pi-codex-fast:mode", { mode });\n\t\tif (options?.persist');
-  replace('\t\tspeedMode = SPEED_MODE.OFF;\n\n\t\ttry {', '\t\tstateReady = false;\n\t\tpi.events.emit("pi-codex-fast:changed", { version: 2 });\n\t\tspeedMode = SPEED_MODE.OFF;\n\n\t\ttry {');
-  replace('\n\t\tif (options?.includeStartupFlag) {', `
-\t\tconst branch = ctx.sessionManager.getBranch();
-\t\tfor (let index = branch.length - 1; index >= 0; index--) {
-\t\t\tconst entry = branch[index];
-\t\t\tif (entry.type !== "custom" || entry.customType !== "pi-codex-fast:mode") continue;
-\t\t\tconst saved = asObject(entry.data)?.mode;
-\t\t\tif (saved === SPEED_MODE.OFF || saved === SPEED_MODE.FAST || saved === SPEED_MODE.ULTRAFAST) {
-\t\t\t\tspeedMode = saved; break;
-\t\t\t}
-\t\t}
-\t\tif (options?.includeStartupFlag) {`);
-  replace('\t\tupdateStatus(ctx);\n\t}\n\n\tpi.registerFlag("fast", {', '\t\tstateReady = true;\n\t\tupdateStatus(ctx);\n\t}\n\n\tpi.registerFlag("fast", {');
-  if (patched.split('supportsSpeedMode(ctx, speedMode)').length !== 3) throw new Error('Fast model checks did not match exactly');
-  patched = patched.replaceAll('supportsSpeedMode(ctx, speedMode)', 'supportsSpeedMode(currentModelName(ctx), speedMode)');
+  replace('\t\t\t\tpi.appendEntry(SETTINGS_KEY, nextMode);\n\t\t\t\tspeedMode = nextMode;\n\t\t\t\tupdateStatus(ctx);',
+    '\t\t\t\tsetSpeedMode(nextMode, ctx);');
+  replace('\t\tspeedMode = "off";\n\t\ttry {',
+    '\t\tstateReady = false;\n\t\tpi.events.emit("pi-codex-fast:changed", { version: 2 });\n\t\tspeedMode = "off";\n\t\ttry {');
+  replace('\t\t\t\t(await loadDefaultSpeedMode(ctx));\n\t\t} finally {',
+    '\t\t\t\t(await loadDefaultSpeedMode(ctx));\n\t\t\tstateReady = true;\n\t\t} finally {');
+  replace('\n\tpi.on("before_provider_request", (event, ctx) => {',
+    '\n\tpi.on("model_select", (_event, ctx) => updateStatus(ctx));\n\n\tpi.on("before_provider_request", (event, ctx) => {');
   if (hash(patched) !== patchedHash) throw new Error('Fast interface patch differs from the reviewed result: ' + hash(patched));
   return patched;
 }
@@ -95,8 +94,8 @@ async function main() {
   const agentDir = resolve(value('--agent-dir') || process.env.PI_CODING_AGENT_DIR || join(homedir(), '.pi', 'agent'));
   const directory = resolve(value('--package-dir') || join(agentDir, 'npm', 'node_modules', '@calesennett', 'pi-codex-fast'));
   const manifest = JSON.parse(readFileSync(join(directory, 'package.json'), 'utf8'));
-  if (manifest.name !== '@calesennett/pi-codex-fast' || manifest.version !== '0.1.14')
-    throw new Error('This reviewed session-control interface requires pi-codex-fast 0.1.14');
+  if (manifest.name !== '@calesennett/pi-codex-fast' || manifest.version !== '0.1.16')
+    throw new Error('This reviewed session-control interface requires pi-codex-fast 0.1.16');
   const file = join(directory, 'extensions', 'codex-fast.ts');
   const original = readFileSync(file, 'utf8');
   const patched = patchFastInterface(original);

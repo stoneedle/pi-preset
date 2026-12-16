@@ -3,12 +3,13 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { piSdk } from '../scripts/preset.mjs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { piSdk, piPackageRoot } from '../scripts/preset.mjs';
+import { getExternalJobProvider } from '../packages/pi-subagents/src/api/external-job-provider.ts';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-async function fixture(t) {
+async function fixture(t, { settings = {}, modelRuntime } = {}) {
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'folio-test-'));
   const sdk = await piSdk();
   const definitions = new Map();
@@ -17,9 +18,10 @@ async function fixture(t) {
   let session;
   const manager = sdk.SessionManager.inMemory(cwd);
   const artifacts = path.join(os.tmpdir(), 'pi-folio', manager.getSessionId());
+  const settingsManager = sdk.SettingsManager.inMemory(settings);
   const loader = new sdk.DefaultResourceLoader({
     cwd, agentDir: path.join(cwd, 'agent'), noExtensions: true, noSkills: true, noContextFiles: true,
-    settingsManager: sdk.SettingsManager.inMemory({}),
+    settingsManager,
     additionalExtensionPaths: [path.join(root, 'extensions', 'folio.ts')],
     extensionFactories: [pi => {
       pi.events.on('pi-subagents:runtime-agent-register:v1', request => {
@@ -36,16 +38,21 @@ async function fixture(t) {
       });
     }],
   });
+  const closeSession = async () => {
+    if (!session) return;
+    await session.extensionRunner.emit({ type: 'session_shutdown', reason: 'reload' });
+    session.dispose();
+  };
   const reload = async () => {
-    await session?.dispose();
+    await closeSession();
     await loader.reload();
     assert.deepEqual(loader.getExtensions().errors, []);
-    ({ session } = await sdk.createAgentSession({ cwd, agentDir: path.join(cwd, 'agent'), resourceLoader: loader, sessionManager: manager }));
+    ({ session } = await sdk.createAgentSession({ cwd, agentDir: path.join(cwd, 'agent'), resourceLoader: loader, sessionManager: manager, settingsManager, modelRuntime }));
     await session.bindExtensions({ mode: 'print', onError: error => { throw error; } });
     session.setActiveToolsByName(['folio_handoff']);
   };
   t.after(async () => {
-    await session?.dispose();
+    await closeSession();
     fs.rmSync(cwd, { recursive: true, force: true });
     fs.rmSync(artifacts, { recursive: true, force: true });
   });
@@ -65,10 +72,10 @@ async function fixture(t) {
 
 const review = { phase: 'review', brief: '已实现并自测，按钮可操作。未验证服务端写入。', implementation: 'page.vue', screenshots: ['screen.png'] };
 
-test('design accepts a brief and existing files; only Gemini roles are registered', async t => {
+test('design accepts a brief and existing files through the designer executor', async t => {
   const f = await fixture(t);
   assert.deepEqual([...f.definitions.keys()].sort(), ['folio-designer', 'folio-reviewer']);
-  assert.equal(f.definitions.get('folio-designer').runner.provider, 'agy');
+  assert.equal(f.definitions.get('folio-designer').runner.provider, 'folio-design');
   assert.equal(f.definitions.get('folio-reviewer').runner.provider, 'folio-review');
   for (const role of f.definitions.values()) {
     assert.equal(role.defaultContext, 'fresh');
@@ -167,4 +174,55 @@ test('an explicit admission rejection does not consume the review', async t => {
   await f.call(review);
   await assert.rejects(f.call(review), /已登记本轮审阅/);
   assert.equal(f.spawns.length, 2);
+});
+
+test('loaded extension selects separate configured Pi models through the public host registry', async t => {
+  const sdk = await piSdk();
+  const runtime = await sdk.ModelRuntime.create({ allowModelNetwork: false, refreshOnCreate: false });
+  const { createAssistantMessageEventStream } = await import(pathToFileURL(path.join(piPackageRoot(), 'node_modules/@earendil-works/pi-ai/dist/index.js')).href);
+  runtime.registerProvider('folio-offline', {
+    api: 'openai-completions', baseUrl: 'http://127.0.0.1:1', apiKey: 'offline-test',
+    models: ['designer', 'reviewer'].map(id => ({ id, name: id, reasoning: false, input: ['text', 'image'],
+      contextWindow: 64000, maxTokens: 1000, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } })),
+  });
+  const requests = [];
+  const stream = (model, context) => {
+    requests.push({ model: model.id, context });
+    const message = { role: 'assistant', api: model.api, provider: model.provider, model: model.id,
+      content: [{ type: 'text', text: `原稿：${model.id}` }], stopReason: 'stop', timestamp: Date.now(),
+      usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: 2, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } } };
+    const response = createAssistantMessageEventStream();
+    response.push({ type: 'done', reason: 'stop', message }); response.end();
+    return response;
+  };
+  runtime.registerNativeProvider({ ...runtime.getProvider('folio-offline'), stream, streamSimple: stream });
+  const f = await fixture(t, { modelRuntime: runtime, settings: { folio: {
+    designer: { backend: 'pi', model: 'folio-offline/designer' },
+    reviewer: { backend: 'pi', model: 'folio-offline/reviewer' },
+  } } });
+  const designer = getExternalJobProvider('folio-design');
+  const input = { cwd: f.cwd, runId: 'offline-design', stepIndex: 0, agent: 'folio-designer', options: {}, prompt: '设计职责与用户原话' };
+  const first = await designer.start(input);
+  t.after(() => fs.rmSync(designer.directory(first.providerJobId), { recursive: true, force: true }));
+  await designer.active.get(first.providerJobId)?.finished;
+  const designResult = await designer.result(first.providerJobId);
+  assert.equal(designResult.state, 'completed', designResult.failureMessage);
+  assert.equal(requests[0].model, 'designer');
+  const handoff = await f.call(review);
+  const reviewer = getExternalJobProvider('folio-review');
+  const handle = await reviewer.start({ ...input, runId: 'offline-review', agent: 'folio-reviewer', prompt: `FOLIO_REVIEW_INPUT=${JSON.stringify(handoff.details.input)}` });
+  const execution = reviewer.transport();
+  const jobIds = [];
+  t.after(() => {
+    fs.rmSync(reviewer.file(handle.providerJobId), { force: true });
+    for (const id of jobIds) fs.rmSync(execution.directory(id), { recursive: true, force: true });
+  });
+  for (let stage = 0; stage < 2; stage++) {
+    const job = reviewer.load(handle.providerJobId);
+    jobIds.push(job.child);
+    await execution.active.get(job.child)?.finished;
+    await reviewer.status(handle.providerJobId);
+  }
+  assert.equal((await reviewer.result(handle.providerJobId)).state, 'completed');
+  assert.deepEqual(requests.map(request => request.model), ['designer', 'reviewer', 'reviewer']);
 });

@@ -18,7 +18,7 @@ Designer 自行选择文字、HTML 或组合表达，沿交接链接读取标准
 
 ## Review
 
-同一轮执行两次 agy 请求，续接同一个 fresh conversation：
+同一轮通过已配置的执行后端请求两次，续接同一个 fresh conversation：
 
 1. Provider 只给实际图片与首读职责，收到非空回复后原样保存 firstLook。
 2. 首读成功后提供目标、全部规范、源码、运行入口与检查结果；reviewer 完整应用 UI/UX 原则和 coding standards，结合源码与可用的实际交互审查方案、文案、动效、状态及视觉，不限于截图。首读不是后续审阅的范围限制。续接自由返回完整意见或产物链接，宿主原样保存 output；不规定 JSON、章节或建议字段，不自动解析自然语言来拆分文档。
