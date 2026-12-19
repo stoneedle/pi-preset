@@ -10,14 +10,13 @@
 |---|---|---|
 | `packages/inline-skill-completion/` | [CNife/pi-extensions](https://github.com/CNife/pi-extensions)，本地改造来自 [stoneedle fork](https://github.com/stoneedle/pi-extensions) | MIT |
 | `packages/pi-subagents/` | [nicobailon/pi-subagents](https://github.com/nicobailon/pi-subagents)，基于 0.90.0（`f8248a7d0851df3dec8313764bd0be89d261003d`），包含本地工具发现、协作约定与使用入口改造 | MIT |
-| `packages/pi-goal/` | [Michaelliv/pi-goal](https://github.com/Michaelliv/pi-goal)，基于 npm 0.1.7，包含本地续跑与 goal 起草改造 | MIT |
 | `packages/pi-model-system-prompt/index.ts` | [pi-model-system-prompt 0.2.1](https://www.npmjs.com/package/pi-model-system-prompt/v/0.2.1)，仅发行包的运行时代码 | MIT |
 | `model-system-prompt/gpt-6.2-sol.md` 中的 Codex 原文摘录（Rules for getting work done 四段、Final answer 披露段、Coding Style (d)） | [OpenAI Codex 模型模板（`6c0cee502d21`）](https://github.com/openai/codex/blob/6c0cee502d215e5df2dd9a303cf2e252229c9e12/codex-rs/models-manager/models.json) | Apache-2.0 |
 | `packages/pi-web/` | [ygncode/pi-web](https://github.com/ygncode/pi-web)，包含本地改造 | MIT |
 | `packages/pi-web/.pi/extensions/lib/title/` | [t0mj/pi-title-glyphs](https://github.com/t0mj/pi-title-glyphs)，作为 Pi Web 内部模块维护 | MIT |
 | 下列 Matt Pocock 技能 | [mattpocock/skills](https://github.com/mattpocock/skills)，包含本地修改 | MIT |
 
-Matt Pocock 技能的范围是：`skills/grilling/`、`skills/implement-spec/`、`skills/pr/`、`skills/prototype/`、`skills/research/`、`skills/wizard/`、`skills/writing-for-agents/`。
+Matt Pocock 技能的范围是：`skills/code-review/`、`skills/grilling/`、`skills/implement/`、`skills/tdd/`、`skills/to-spec/`、`skills/implement-spec/`、`skills/pr/`、`skills/prototype/`、`skills/research/`、`skills/wizard/`、`skills/writing-for-agents/`。
 
 ## MIT 版权声明与许可正文
 
@@ -27,7 +26,6 @@ Matt Pocock 技能的范围是：`skills/grilling/`、`skills/implement-spec/`�
 |---|---|
 | `packages/inline-skill-completion/` | Copyright (c) 2025 CNife |
 | `packages/pi-subagents/` | Copyright (c) 2026 Nico Bailon |
-| `packages/pi-goal/` | Copyright (c) 2026 Michael Livshits |
 | `packages/pi-model-system-prompt/index.ts` | Copyright (c) 2026 jokerX |
 | `packages/pi-web/`，除标题模块 | Copyright (c) 2026 Set Kyar Wa Lar (YGNCode) |
 | `packages/pi-web/.pi/extensions/lib/title/` | Copyright (c) 2026 t0mj |
@@ -386,6 +384,6 @@ Excalidraw 包中的旧 Liberation Sans 1.05 是服务端导出的备用字体�
 ## 外部依赖与本地集成
 
 - `packages/pi-web/web/` 的图片预览依赖 [PhotoSwipe 5.4.4](https://github.com/dimsemenov/PhotoSwipe/tree/v5.4.4)：MIT，Copyright (c) 2014-2022 Dmitry Semenov, https://dimsemenov.com；通过 npm 安装，适用依赖内 `LICENSE` 及上文完整 MIT 正文，不复制源码。
-- `pi-web-access`、`pi-compact-transcript`、`pi-goal`：MIT；本仓库仅提供安装来源，不复制这些包。
+- `pi-web-access`、`pi-compact-transcript`、`pi-btw`：MIT；本仓库仅提供安装来源，不复制这些包。
 - `pi-codex-image-gen`：Apache-2.0；原包另有 NOTICE 和 OpenAI Codex 衍生文件声明，本仓库不复制该包。
 - `@calesennett/pi-codex-fast`：未发现上游声明许可证，本仓库不收录该插件原版源码。自写快捷键位于 `extensions/codex-fast-shortcut.ts`，已安装版本的会话接口适配脚本位于 `packages/pi-web/scripts/enable-fast-state.mjs`。提供链接和集成代码不代表获得上游再分发授权。

@@ -34,4 +34,4 @@ Use the latest child runId for resume or live child steering. A workflow ID does
 
 Treat launch, extension, prompt-runtime, and child-tool setup failures as infrastructure blockers. Report the exact error, run state, and any partial changes; do not silently switch to another runner, CLI, or model. Correct a schema error using the declared contract, not guessed fields.
 
-For council deliberation, read `../council-mode/SKILL.md`. For dedicated Impeccable agents or designer work, use the routing document's collaboration pointers. Package docs describe the complete framework; currently enabled features and tool declarations determine which of those APIs this installation accepts.
+For council deliberation, read `../council-mode/SKILL.md`. For dedicated Impeccable agents, use the routing document’s collaboration pointers. Package docs describe the complete framework; currently enabled features and tool declarations determine which of those APIs this installation accepts.

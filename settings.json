@@ -19,8 +19,8 @@
     "npm:pi-codex-image-gen@0.3.2",
     "npm:@calesennett/pi-codex-fast@0.1.16",
     "npm:pi-compact-transcript@0.12.0",
-    "../preset/packages/pi-goal",
-    "npm:pi-local-stats@0.0.4"
+    "npm:pi-local-stats@0.0.4",
+    "npm:pi-btw@0.11.0"
   ],
   "extensions": [
     "../preset/extensions"
@@ -43,18 +43,6 @@
         "model": "openai-codex/gpt-6.1-terra",
         "thinking": "max"
       }
-    }
-  },
-  "folio": {
-    "designer": {
-      "backend": "pi",
-      "model": "ruoli/gemini-4-neon",
-      "thinking": "high"
-    },
-    "reviewer": {
-      "backend": "pi",
-      "model": "openai-codex/gpt-6.2-astra",
-      "thinking": "high"
     }
   },
   "compaction": {

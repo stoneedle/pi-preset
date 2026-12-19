@@ -29,7 +29,7 @@
 | `codebase-design` 的 Design It Twice | 从 `astra`、`sol`、`terra` 分配至少三个不同约束的独立方案；通过批次排队遵守并发配置 |
 | `council-mode` / `/council` | 按问题选择两个或三个不同模型档案，task 明确只读；不另外创建 council 专用副本。用户指定名单时核对当前可执行档案 |
 | Impeccable 的 documenter / asset-producer / finish-reviewer | 保留 `impeccable-documenter`、`impeccable-asset-producer`、`impeccable-finish-reviewer`，分别承载独立技能契约；按 [Impeccable 接入说明](impeccable-agents.md) 交接 |
-| 产品设计主创或用户明确邀请 Gemini | 保留 `designer` 与运行时 `gemini` 的外部执行及创作契约；按系统提示中的授权与协作入口执行 |
+| 用户明确邀请 Gemini | 保留运行时 `gemini` 的外部执行及创作契约；按系统提示中的授权与协作入口执行 |
 
 没有要求委派的技能不因这张表而增加子代理。任务范围、写入、测试、提交、发布和外部服务授权仍由用户及项目规则决定。
 

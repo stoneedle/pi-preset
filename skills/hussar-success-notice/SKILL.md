@@ -21,6 +21,8 @@ python "<技能目录>/scripts/dev.py" <操作> [backend|frontend]
 
 ## 改动生效与验证
 
+使用已有工具执行 SQL，不为执行 SQL 而重启后端或搭车。
+
 Hussar 重启需要 10 分钟以上，优先 `apply backend` 热更；返回 `ready`／`compiled` 后验证受影响接口或业务路径，确认本次改动确已生效。编译成功本身不是生效证据。
 
 **在 `apply` 无法热更、必须新进程加载时：**

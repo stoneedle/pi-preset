@@ -13,18 +13,14 @@
   "upstreams": {
     "matt-skills": {
       "url": "https://github.com/mattpocock/skills.git",
-      "commit": "bbadaa631c37af594e5a05c9cefacd9956136b18",
+      "commit": "0cf239c83ccd814b53e8d526dd7bef0e9a49aca3",
       "skills": [
         "skills/engineering/ask-matt",
-        "skills/engineering/code-review",
         "skills/engineering/codebase-design",
         "skills/engineering/domain-modeling",
         "skills/engineering/grill-with-docs",
-        "skills/engineering/implement",
         "skills/engineering/improve-codebase-architecture",
         "skills/engineering/setup-matt-pocock-skills",
-        "skills/engineering/tdd",
-        "skills/engineering/to-spec",
         "skills/engineering/to-tickets",
         "skills/engineering/triage",
         "skills/engineering/wayfinder",

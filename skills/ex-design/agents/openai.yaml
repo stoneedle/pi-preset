@@ -1,0 +1,5 @@
+interface:
+  display_name: "EX Design"
+  short_description: "委托独立设计者交付体验方案或交互原型"
+policy:
+  allow_implicit_invocation: false
