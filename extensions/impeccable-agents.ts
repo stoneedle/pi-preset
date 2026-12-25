@@ -25,11 +25,12 @@ export default function impeccableAgents(pi: ExtensionAPI) {
       {
         name: 'impeccable-finish-reviewer',
         definition: {
-          description: 'Impeccable new-work 收尾的独立设计审阅与修复复核（Gemini）。技能契约自动注入；调用方提供本次需求、确认决定、设计契约和截图等材料。',
+          description: 'Impeccable new-work 收尾的独立设计审阅与修复复核。技能契约自动注入；调用方提供本次需求、确认决定、设计契约和截图等材料。',
           systemPrompt: rolePrompt('finish-reviewer', 'Finish Reviewer'),
           acceptanceRole: 'read-only',
           inheritProjectContext: false,
-          runner: { type: 'external-job', provider: 'agy' },
+          tools: ['read', 'grep', 'find', 'ls'],
+          extensions: [],
         },
       },
       {

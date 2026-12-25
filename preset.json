@@ -15,19 +15,13 @@
       "url": "https://github.com/mattpocock/skills.git",
       "commit": "0cf239c83ccd814b53e8d526dd7bef0e9a49aca3",
       "skills": [
-        "skills/engineering/ask-matt",
         "skills/engineering/codebase-design",
-        "skills/engineering/domain-modeling",
-        "skills/engineering/grill-with-docs",
         "skills/engineering/improve-codebase-architecture",
         "skills/engineering/setup-matt-pocock-skills",
-        "skills/engineering/to-tickets",
-        "skills/engineering/triage",
         "skills/engineering/wayfinder",
         "skills/productivity/grill-me",
         "skills/productivity/handoff",
         "skills/productivity/teach",
-        "skills/productivity/to-questionnaire",
         "skills/productivity/wait-what",
         "skills/engineering/retro"
       ]
@@ -56,6 +50,13 @@
         "skills/playwright-cli"
       ]
     },
+    "officecli": {
+      "url": "https://github.com/iOfficeAI/OfficeCLI.git",
+      "commit": "4bfa1314e5afd92befc2e3f7e6f8a14ffbb51c22",
+      "skills": [
+        "skills/officecli-docx"
+      ]
+    },
     "impeccable": {
       "url": "https://github.com/pbakaus/impeccable.git",
       "commit": "2fc5e1459efbbf06d92c7306517c286bf12490cf",
@@ -65,8 +66,10 @@
     }
   },
   "externalTools": {
-    "agy": {
-      "note": "Pi Gemini 适配器调用本机已安装、已登录的 agy CLI；不安装 Codex 技能。"
+    "harborlog": {
+      "version": "2.2.0",
+      "sha256": "f3e2d1f32e0ad5d891b910c390d94d1ef1daa3c84c42ab990c210cfe5f0d190e",
+      "skill": "~/.pi/tools/harborlog/skills/harborlog"
     },
     "cua-driver": {
       "homepage": "https://cua.ai/docs/cua-driver",

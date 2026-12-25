@@ -1,50 +1,490 @@
-<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>变更手记</title>
-<style>
-*{box-sizing:border-box}body{margin:0;background:#f7f7f3;color:#192e31;font:16px/1.72 system-ui,'Microsoft YaHei',sans-serif}main{max-width:1240px;margin:auto;padding:40px 4vw 90px}header{border-top:4px solid #15635b;padding:24px 0}small,#stats,button,nav{font:13px/1.6 system-ui;color:#506461}small{letter-spacing:.15em;color:#15635b;font-weight:700}h1{font:700 clamp(28px,4vw,45px)/1.3 Georgia,'SimSun',serif;letter-spacing:-.03em;margin:14px 0}p{margin:10px 0;white-space:pre-wrap;overflow-wrap:anywhere}#intro{max-width:48em;font-size:18px}#stats{margin-top:22px}#layout{display:grid;grid-template-columns:240px minmax(0,1fr);gap:32px}nav{position:sticky;top:18px;align-self:start;max-height:95vh;overflow:auto}nav a{display:block;overflow-wrap:anywhere;padding:9px 6px;border-bottom:1px solid #dfe3de;text-decoration:none;color:inherit}nav a:hover,nav a:focus{color:#006457;background:#e2efeb}nav a.done{color:#748783;text-decoration:line-through}progress{display:block;width:100%;accent-color:#15635b;height:9px;margin:9px 0}button{cursor:pointer;background:white;border:1px solid #cbd6d1;padding:5px 12px;border-radius:6px;margin:9px 0}article{scroll-margin-top:14px;margin-bottom:24px;background:white;border:1px solid #dae1dc;border-radius:10px;overflow:hidden}section{padding:18px 22px}h2{font:600 15px/1.6 ui-monospace,Consolas,monospace;overflow-wrap:anywhere;margin:6px 0}label{float:right;cursor:pointer;font-size:14px}input{accent-color:#15635b}summary{cursor:pointer;font-size:14px;padding:10px 22px;background:#f1f4f3;color:#38645d}summary:hover{background:#e5edeb}.line{display:grid;grid-template-columns:4em 4em 1.5em 1fr;font:14px/1.75 Consolas,'Microsoft YaHei',monospace;padding-right:12px}.line span{user-select:none;text-align:right;color:#677e79;padding-right:.65em;font-size:12px}.line b{text-align:center;user-select:none}.line code{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:2}.add{background:#e2f6eb;color:#144c37}.del{background:#ffedeb;color:#852e2b}.hunk{background:#edf3fa;padding:6px 14px;color:#38587e;font:12px/1.6 monospace;overflow-wrap:anywhere}.more{background:#fff4d9;padding:12px 18px;font-size:14px}#check{border-left:3px solid #43857a;padding-left:16px;font-size:15px}#check:empty{display:none}footer{font-size:13px;color:#536966;margin-top:30px}
-@media(max-width:780px){main{padding:18px 12px}#layout{display:block}nav{position:static;max-height:none;margin-bottom:20px}nav a{display:none}section{padding:12px}.line{grid-template-columns:2.5em 2.5em 1em 1fr;font-size:13px}.line span{font-size:10px}}
-</style>
-<main><header><small id="kicker"></small><h1></h1><p id="intro"></p><p id="check"></p><div id="stats"></div></header>
-<div id="layout"><nav><strong id="progress"></strong><progress></progress><button type="button" id="all">展开全部原文</button></nav><div id="files"></div></div><footer>本地离线文稿 · 已读标记仅在本次打开期间有效</footer></main>
-<script>
-const data = /*DATA*/;
-const $ = selector => document.querySelector(selector);
-function put(parent, tag, text='', className='') {
-  const el=document.createElement(tag); el.textContent=text; el.className=className; parent.append(el); return el;
-}
-document.title=$('h1').textContent=data.title || '变更手记';
-$('#kicker').textContent=data.label || 'CHANGE REVIEW  /  变更手记';
-$('#intro').textContent=data.why || '';
-$('#check').textContent=data.check || '';
-const items=data.changes;
-let added=0, removed=0;
-function update(){
-  const count=document.querySelectorAll('input:checked').length;
-  $('progress').max=items.length; $('progress').value=count;
-  $('#progress').textContent=`阅读进度  ${count} / ${items.length}`;
-  $('#all').textContent=$('details:not([open])')?'展开全部原文':'只看说明';
-}
-items.forEach(({name,status,patch,note},i)=>{
-  const id=String(i+1).padStart(2,'0');
-  const link=put($('nav'),'a',`${id}   ${name}`);link.href='#f'+id;
-  const card=put($('#files'),'article');card.id='f'+id;
-  const top=put(card,'section'), label=put(top,'label'), box=put(label,'input');box.type='checkbox';label.append(' 已读');
-  const plus=patch.filter(l=>l.startsWith('+')).length, minus=patch.filter(l=>l.startsWith('-')).length;
-  added+=plus;removed+=minus;
-  put(top,'small',`${id}  /  ${status}    +${plus}  −${minus}`);put(top,'h2',name);
-  if(note)put(top,'p',note);
-  const details=put(card,'details');details.open=!note||patch.length<15;
-  put(details,'summary',patch.length?'查看逐行差异':'空文件变化');
-  let a,b;
-  for(const line of patch){
-    const h=/^@@ -(\d+)(?:,\d+)? \+(\d+)/.exec(line);
-    if(h){a=Number(h[1]);b=Number(h[2]);put(details,'div',line,'hunk');continue}
-    if(line.startsWith('\\')){put(details,'div',line,'more');continue}
-    const sign=line[0],row=put(details,'div','','line '+(sign==='+'?'add':sign==='-'?'del':''));
-    put(row,'span',sign==='+'?'':a++);put(row,'span',sign==='-'?'':b++);put(row,'b',sign);put(row,'code',line.slice(1).replace(/\r$/,'↵'));
-  }
-  box.onchange=()=>{link.classList.toggle('done',box.checked);if(box.checked)details.open=false;update()};
-  link.onclick=()=>{details.open=true};details.ontoggle=update;
-});
-$('#stats').textContent=`${items.length} 个文件   ·   +${added}   −${removed}   ·   左右行号分别对应修改前后`;
-$('#all').onclick=()=>{const open=!!$('details:not([open])');for(const el of document.querySelectorAll('details'))el.open=open;update()};update();
-</script></html>
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'"
+  />
+  <title>审阅变更</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    :root {
+      --bg: #fff;
+      --panel: #f6f8fa;
+      --ink: #202832;
+      --dim: #586676;
+      --edge: #dce2e8;
+      --accent: #135fc0;
+      --tint: #e7f1ff;
+      --ins: #e1f7ea;
+      --del: #ffe9e7;
+      --plus: #81e6a7;
+      --minus: #ffaaa7;
+      --context: #637080;
+      --emphasis: #101820;
+      --green: #127039;
+      --red: #b72b33;
+      --size: 15px;
+      --lh: 1.65;
+      --side: 246px;
+    }
+    .dark {
+      color-scheme: dark;
+      --bg: #171b20;
+      --panel: #20262e;
+      --ink: #e3e9ee;
+      --dim: #abb7c6;
+      --edge: #36404c;
+      --accent: #91c3ff;
+      --tint: #233954;
+      --ins: #163427;
+      --del: #3c2329;
+      --plus: #147747;
+      --minus: #a13b4b;
+      --context: #9ba8b8;
+      --emphasis: #fff;
+      --green: #74d698;
+      --red: #ff9898;
+    }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font:
+        13px/1.5 system-ui,
+        'Microsoft YaHei',
+        sans-serif;
+      height: 100dvh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    header,
+    .bar,
+    .tools,
+    .path,
+    .group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    header {
+      padding: 7px 10px;
+      border-bottom: 1px solid var(--edge);
+      flex-wrap: wrap;
+    }
+    strong {
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      overflow: hidden;
+      flex: 1;
+      min-width: 80px;
+      font-size: 14px;
+    }
+    button,
+    input,
+    select {
+      font: inherit;
+      color: inherit;
+      border: 1px solid transparent;
+      border-radius: 5px;
+      background: transparent;
+      padding: 4px 8px;
+    }
+    button,
+    select {
+      cursor: pointer;
+    }
+    button:hover,
+    button.active,
+    button[aria-pressed='true'] {
+      color: var(--accent);
+      background: var(--tint);
+    }
+    button:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+    input,
+    select,
+    .group {
+      border: 1px solid var(--edge);
+      background: var(--bg);
+    }
+    .group {
+      gap: 1px;
+      border-radius: 6px;
+    }
+    select {
+      max-width: 105px;
+    }
+    #layout {
+      display: grid;
+      grid-template-rows: minmax(0, 1fr);
+      grid-template-columns: var(--side) minmax(0, 1fr) 14px;
+      flex: 1;
+      min-height: 0;
+    }
+    nav, main {
+      overscroll-behavior: contain;
+    }
+    aside {
+      min-height: 0;
+      min-width: 0;
+      background: var(--panel);
+      border-right: 1px solid var(--edge);
+      display: flex;
+      flex-direction: column;
+      padding: 10px 7px;
+    }
+    nav {
+      overflow: auto;
+      scrollbar-width: thin;
+    }
+    .path.active {
+      box-shadow: inset 3px 0 var(--accent);
+      font-weight: 600;
+      padding-left: 8px;
+    }
+    #query {
+      min-width: 0;
+      width: 100%;
+    }
+    #counts {
+      padding: 10px 5px;
+      color: var(--dim);
+    }
+    .path {
+      width: 100%;
+      text-align: left;
+      padding: 5px 4px;
+      gap: 5px;
+    }
+    .path span {
+      flex: 1;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    .path small {
+      font: 11px monospace;
+    }
+    aside summary {
+      color: var(--dim);
+      cursor: pointer;
+      overflow-wrap: anywhere;
+      padding: 4px;
+    }
+    aside details {
+      margin-left: 6px;
+      border-left: 1px solid var(--edge);
+      padding-left: 4px;
+    }
+    main {
+      grid-column: 2;
+      overflow: auto;
+      scrollbar-gutter: stable;
+      position: relative;
+      overflow-anchor: none;
+    }
+    article {
+      min-width: 0;
+    }
+    .bar {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      padding: 5px 10px;
+      background: var(--panel);
+      border-block: 1px solid var(--edge);
+      min-height: 41px;
+    }
+    .name {
+      flex: 1;
+      overflow-wrap: anywhere;
+      font-weight: 600;
+    }
+    .name small {
+      color: var(--dim);
+      font-weight: 400;
+      font-size: 12px;
+    }
+    .plus {
+      color: var(--green);
+    }
+    .minus {
+      color: var(--red);
+    }
+    .muted {
+      color: var(--dim);
+    }
+    .note {
+      padding: 10px 16px;
+      border-left: 3px solid var(--accent);
+      background: var(--tint);
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+    .row {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .single .row {
+      grid-template-columns: 100%;
+    }
+    .cell {
+      display: flex;
+      min-width: 0;
+      font:
+        var(--size) / var(--lh) Consolas,
+        'Microsoft YaHei',
+        monospace;
+    }
+    .prose .cell,
+    .preview {
+      font:
+        var(--size) / var(--lh) system-ui,
+        'Microsoft YaHei',
+        sans-serif;
+    }
+    .cell + .cell {
+      border-left: 1px solid var(--edge);
+    }
+    .cell:empty {
+      background: var(--panel);
+    }
+    .cell i {
+      flex: none;
+      text-align: right;
+      user-select: none;
+      color: var(--dim);
+      width: 4.8em;
+      padding-right: 0.6em;
+      font: normal 0.79em / calc(var(--lh) / 0.79) Consolas, monospace;
+      white-space: pre;
+    }
+    .cell span {
+      white-space: pre-wrap;
+      tab-size: 2;
+      overflow-wrap: anywhere;
+      min-width: 0;
+      padding-right: 10px;
+      flex: 1;
+    }
+    .comparison .cell:not(.add):not(.remove) span {
+      color: var(--context);
+    }
+    .comparison .cell:empty {
+      background: repeating-linear-gradient(
+        -45deg,
+        var(--panel) 0 8px,
+        color-mix(in srgb, var(--panel), var(--edge) 45%) 8px 9px
+      );
+    }
+    .add:not(:empty) {
+      box-shadow: inset 3px 0 var(--green);
+      background: var(--ins);
+    }
+    .remove:not(:empty) {
+      box-shadow: inset 3px 0 var(--red);
+      background: var(--del);
+    }
+    .add mark {
+      background: var(--plus);
+      box-shadow: inset 0 -2px var(--green);
+    }
+    .remove mark {
+      background: var(--minus);
+      box-shadow: inset 0 -2px var(--red);
+    }
+    mark {
+      font-weight: 650;
+      color: var(--emphasis);
+      border-radius: 2px;
+    }
+    .add i {
+      color: var(--green);
+    }
+    .remove i {
+      color: var(--red);
+    }
+    .gap {
+      width: 100%;
+      background: var(--panel);
+      color: var(--dim);
+      border-radius: 0;
+      font-size: 12px;
+    }
+    .focus {
+      box-shadow: inset 3px 0 var(--accent);
+      outline: 1px solid var(--accent);
+      outline-offset: -1px;
+    }
+    .preview {
+      max-width: 900px;
+      padding: 8px 28px;
+      margin: auto;
+      overflow-wrap: anywhere;
+    }
+    .preview pre {
+      white-space: pre-wrap;
+      background: var(--panel);
+      padding: 12px;
+    }
+    .preview table {
+      border-collapse: collapse;
+    }
+    .preview td,
+    .preview th {
+      border: 1px solid var(--edge);
+      padding: 5px;
+    }
+    #map {
+      position: relative;
+      background: var(--panel);
+      cursor: pointer;
+    }
+    #map b,
+    #window {
+      position: absolute;
+      left: 2px;
+      width: calc(100% - 4px);
+      min-height: 3px;
+      background: var(--accent);
+      pointer-events: none;
+    }
+    #window {
+      background: var(--dim);
+      opacity: 0.23;
+      width: 100%;
+      left: 0;
+    }
+    dialog {
+      color: inherit;
+      background: var(--bg);
+      border: 1px solid var(--edge);
+      border-radius: 10px;
+      max-width: min(600px, 95vw);
+      padding: 22px;
+    }
+    dialog::backdrop {
+      background: #14223855;
+    }
+    dialog p {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+    dialog button {
+      border-color: var(--edge);
+    }
+    .hidden {
+      --side: 0px;
+    }
+    .hidden aside {
+      display: none;
+    }
+    #empty {
+      padding: 24px;
+    }
+    kbd {
+      font: 12px monospace;
+    }
+    ::selection {
+      background: #99c8ff;
+      color: #12253b;
+    }
+    @media (max-width: 800px) {
+      header {
+        gap: 2px;
+        padding: 4px;
+        font-size: 12px;
+      }
+      .bar small.muted {
+        display: none;
+      }
+      header strong {
+        display: none;
+      }
+      button {
+        padding: 4px 6px;
+      }
+      aside {
+        position: absolute;
+        left: 0;
+        z-index: 4;
+        width: 260px;
+        max-height: 78vh;
+        box-shadow: 2px 6px 15px #0002;
+      }
+      #layout {
+        grid-template-columns: 0 minmax(0, 1fr) 10px;
+      }
+      main {
+        grid-column: 2;
+      }
+      .bar {
+        flex-wrap: wrap;
+      }
+      .name {
+        min-width: 140px;
+      }
+      .cell i {
+        width: 4em;
+      }
+      .tools {
+        gap: 1px;
+      }
+    }
+  </style>
+  <header>
+    <button id="tree" title="文件目录 [">☰ 文件</button><strong></strong>
+    <div class="group" id="modes">
+      <button data-mode="split">对照</button><button data-mode="inline">单栏</button
+      ><button data-mode="full" title="修改后全文，删除文件显示原文">全文</button
+      ><button data-mode="preview" title="Markdown 阅读视图，其他文件显示源码">预览</button>
+    </div>
+    <div class="tools">
+      <button id="prev" title="上一处变化 K">↑</button><span id="position"></span
+      ><button id="next" title="下一处变化 J">↓</button>
+    </div>
+    <button id="info">说明</button><button id="prefs" title="显示设置与快捷键">Aa</button>
+  </header>
+  <div id="layout">
+    <aside>
+      <div class="tools">
+        <input type="search" id="query" placeholder="查找路径" aria-label="查找路径" /><select
+          id="filter"
+          aria-label="变化类型"
+        >
+          <option value="">全部</option>
+        </select>
+      </div>
+      <div id="counts"></div>
+      <nav></nav>
+    </aside>
+    <main></main>
+    <div id="map" title="跳转到变化位置"></div>
+  </div>
+  <dialog id="about">
+    <button style="float: right" onclick="this.parentNode.close()">关闭</button>
+    <h2>变更说明</h2>
+  </dialog>
+  <dialog id="settings">
+    <h3>阅读设置</h3>
+    <div class="tools">
+      <button id="smaller">A−</button><button id="larger">A＋</button><button id="dense">紧凑行距</button
+      ><button id="dark">深色</button>
+    </div>
+    <p>J / K　当前文件的下一处 / 上一处变化　　[　文件目录<br />1–4　切换视图　　Esc　关闭弹窗</p>
+    <p>
+      对照：左侧修改前，右侧修改后。单栏：− 旧行，+ 新行。<br />全文：修改后的快照，删除文件显示删除前的内容。<br />预览：仅排版
+      Markdown，不加载外部资源。
+    </p>
+    <p>
+      ○ 未浏览　◐ 看过部分　● 浏览过所有变化　✓ 手动确认<br />标记仅在本次打开期间保留，不会修改源文件。
+    </p>
+    <button onclick="this.parentNode.close()">完成</button>
+  </dialog>
+  <!--APP-->
+</html>

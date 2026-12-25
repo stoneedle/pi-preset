@@ -4,7 +4,7 @@
 
 | 角色 | 执行方式 | 职责与权限 |
 |---|---|---|
-| `impeccable-finish-reviewer` | agy / Gemini | 依据截图和确认的设计审阅成品；只读，不启动浏览器 |
+| `impeccable-finish-reviewer` | 原生 Pi | 依据截图和确认的设计审阅成品；只读，不启动浏览器 |
 | `impeccable-documenter` | 原生 Pi | 从最终实现核对或更新 DESIGN.md 与 design.json；仅写材料包指定的设计记录 |
 | `impeccable-asset-producer` | 原生 Pi + Codex Image | 按方向卡或批准的设计稿生成、保存与检查图片、提示侧车；不修改页面、规格或批准稿 |
 
@@ -12,7 +12,7 @@
 
 按根目录 README 运行 `setup.ps1`，准备 pi-subagents、生图插件及 `preset.json` 固定版本的上游技能。共享设置直接加载 `extensions/` 目录，无需另行登记单文件。
 
-原生角色的模型与思考等级由 `settings.json` 的 `subagents.agentOverrides` 管理，不写进扩展或技能契约。审阅角色需要 [agy-gemini](../packages/agy-gemini/README.md) 提供执行入口，订阅模型由其 adapter 管理。
+原生角色的模型与思考等级由 `settings.json` 的 `subagents.agentOverrides` 管理，不写进扩展或技能契约。
 
 producer 显式加载用户 Pi 目录内的 `npm/node_modules/pi-codex-image-gen/index.ts`，不依赖主代理的扩展继承；其他角色不因此获得生图工具。它可直接生成、使用 artifact 工具取得原图路径，并通过只读列表恢复本分支原图；角色提示要求先读插件自带 imagegen skill，按其授权、计费、保存与恢复契约执行。生成策略来自 Impeccable 契约，配置、注册和发现不生成图片。
 

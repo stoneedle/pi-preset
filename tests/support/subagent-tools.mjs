@@ -89,7 +89,6 @@ try {
       const active = new Set(native.getActiveToolNames());
       for (const tool of ['read', 'grep', 'find', 'ls', 'codemode', 'tool_search', 'web_enable', 'contact_supervisor']) assert.ok(active.has(tool), `${host}/${name}: ${tool}`);
       for (const tool of ['subagent', 'subagents_enable', 'create_goal', 'codex_generate_image']) assert.ok(!active.has(tool), `${host}/${name}: unexpected ${tool}`);
-      assert.doesNotMatch(native.systemPrompt, /gemini_collaboration/);
       for (const tool of ['list_pages', 'evaluate_script', 'take_snapshot']) assert.ok(!active.has(`mcp__chrome_devtools__${tool}`), `${host}/${name}: browser MCP must be opt-in`);
       assert.ok(!native.getAllTools().some(t => t.name === 'mcp__dbhub__execute_sql' && t.exposure !== 'hidden'));
       assert.ok(!native.extensionRunner.getRegisteredCommands().some(c => ['pi-web', 'web', 'codex-fast'].includes(c.name)));

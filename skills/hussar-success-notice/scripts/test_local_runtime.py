@@ -64,7 +64,7 @@ class StopTests(unittest.TestCase):
             return subprocess.CompletedProcess(command, 0)
 
         with patch.object(runtime.subprocess, 'run', side_effect=stop_command), \
-                patch.object(runtime, 'SETTINGS', {'backend_port': self.port}, create=True):
+                patch.object(runtime, 'configured_port', return_value=self.port):
             runtime.discard(self.run, time.time() + 3)
             runtime.require_free_port('backend')
             self.assertIsNotNone(child.poll())
@@ -80,14 +80,14 @@ class StopTests(unittest.TestCase):
                 patch.object(runtime, 'listeners', side_effect=[
                     [{'port': self.port, 'pid': child['pid']}], [], [],
                 ]), \
-                patch.object(runtime, 'SETTINGS', {'backend_port': self.port}, create=True):
+                patch.object(runtime, 'configured_port', return_value=self.port):
             runtime.discard(self.run, time.time() + 1)
             runtime.require_free_port('backend')
 
     def test_foreign_listener_is_not_stopped_or_waited_out(self):
         foreign = self.listener()
         self.record_run()
-        with patch.object(runtime, 'SETTINGS', {'backend_port': self.port}, create=True):
+        with patch.object(runtime, 'configured_port', return_value=self.port):
             runtime.discard(self.run, time.time() + 1)
             with self.assertRaises(Blocked) as error:
                 runtime.require_free_port('backend')
@@ -117,7 +117,8 @@ class StopTests(unittest.TestCase):
 
         with (patch.object(runtime, 'ROOT', self.run, create=True),
               patch.object(runtime, 'STATE_DIR', state, create=True),
-              patch.object(runtime, 'SETTINGS', {'backend_port': self.port}, create=True),
+              patch.object(runtime, 'SETTINGS', {}, create=True),
+              patch.object(runtime, 'configured_port', return_value=self.port),
               patch.object(runtime, 'service_lock', return_value=contextlib.nullcontext()),
               patch.object(runtime, 'validate_launch', return_value={'port': self.port}) as validate,
               patch.object(runtime, 'spawn_operation'),

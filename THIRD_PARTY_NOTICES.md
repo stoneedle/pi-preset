@@ -16,7 +16,7 @@
 | `packages/pi-web/.pi/extensions/lib/title/` | [t0mj/pi-title-glyphs](https://github.com/t0mj/pi-title-glyphs)，作为 Pi Web 内部模块维护 | MIT |
 | 下列 Matt Pocock 技能 | [mattpocock/skills](https://github.com/mattpocock/skills)，包含本地修改 | MIT |
 
-Matt Pocock 技能的范围是：`skills/code-review/`、`skills/grilling/`、`skills/implement/`、`skills/tdd/`、`skills/to-spec/`、`skills/implement-spec/`、`skills/pr/`、`skills/prototype/`、`skills/research/`、`skills/wizard/`、`skills/writing-for-agents/`。
+Matt Pocock 技能的范围是：`skills/code-review/`、`skills/domain-modeling/`、`skills/grill-with-docs/`、`skills/grilling/`、`skills/implement/`、`skills/tdd/`、`skills/to-spec/`、`skills/to-tickets/`、`skills/implement-spec/`、`skills/prototype/`、`skills/wizard/`、`skills/writing-for-agents/`。
 
 ## MIT 版权声明与许可正文
 

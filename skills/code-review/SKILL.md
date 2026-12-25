@@ -22,8 +22,10 @@ description: "Review a branch, PR, working changes or changes since a commit, ta
 要求评审者完整读取并应用以下正文及适用的项目规范。无项目规范也执行全局评审。
 
 1. [减法审查](references/subtractive-review.md)：逐项判断新增责任是否成立。
-2. [工程判断](references/engineering-principles.md)：审查剩余设计的正确性、职责、成本与可验证性。
+2. [工程判断](references/engineering-principles.md)：先对照同类路径和已有扩展点审查一致性，再审查设计的正确性、职责、成本与可验证性。
 3. [代码味道](references/code-smells.md)：沿线索调查结构问题，对照项目约定确认具体实现。
+
+涉及新增或改道的行为，结论简述实际对照的入口和分流依据。找不到或无法验证先例时标明查证范围。
 
 每项发现给出位置、依据、实际影响和最简单的处理方式。区分明确违约和判断建议，引用相关规范或代码证据。机械问题复用已有检查的实际结果。
 
@@ -35,4 +37,4 @@ description: "Review a branch, PR, working changes or changes since a commit, ta
 
 ## 汇总
 
-分别以 Standards、Spec 报告结果，保留各轴的证据、判断和未核实范围。缺少必要性审查时让原评审者补齐；发现漏项时复查同一前提影响的全部路径。以各轴发现数量和最重要的问题收尾，两轴结论互不抵消。
+分别以 Standards、Spec 报告结果，保留各轴的证据、判断和未核实范围。缺少必要性审查或适用的路径对照时让原评审者补齐；发现漏项时复查同一前提影响的全部路径。以各轴发现数量和最重要的问题收尾，两轴结论互不抵消。

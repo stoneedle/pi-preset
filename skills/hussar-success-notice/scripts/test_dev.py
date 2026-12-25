@@ -37,7 +37,9 @@ class FrontendConfigTest(unittest.TestCase):
             node.touch()
             profile = root / 'profile.json'
             dev.runtime.write_json(profile, {'frontend_node': str(node)})
-            dev.runtime.write_json(root / '.hussar/dev.json', {'frontend_port': 9123, 'frontend_heap_mib': 4096})
+            dev.runtime.write_json(root / '.hussar/dev.json', {'frontend_heap_mib': 4096})
+            (root / 'hussar-front').mkdir()
+            (root / 'hussar-front/.env.development').write_text('VUE_APP_HUSSAR_FRONT_PORT=9123')
             before_path = dev.os.environ.get('PATH')
             with (patch.object(dev.runtime, 'validate_spec'),
                   patch.object(dev.runtime.subprocess, 'run'),
@@ -63,10 +65,9 @@ class JvmConfigTest(unittest.TestCase):
         self.assertIn('-Xms2g', options)
         self.assertIn('-Xmx4g', options)
         self.assertIn('-Dfile.encoding=UTF-8', options)
-        self.assertIn('-Dspring.devtools.restart.enabled=false', options)
 
     def test_explicit_jvm_options_still_replace_defaults(self):
-        options = ['-Xmx3g', '-Dapplication.mode=local']
+        options = ['-Xmx3g', '-XX:+UseG1GC']
         with (patch.object(dev.runtime, 'settings', return_value={'backend_jvm_options': options}),
               patch.object(dev.runtime, 'ROOT', Path.cwd(), create=True)):
             self.assertEqual(dev.runtime.configured_spec('backend', initializing=True)['jvm_options'], options)
@@ -75,14 +76,14 @@ class JvmConfigTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp).resolve()
             profile = root / 'profile.json'
-            options = ['-Xms256m', '-Xmx1g', '-Dbusiness.setting=preserved']
+            options = ['-Xms256m', '-Xmx1g', '-Dfile.encoding=UTF-8']
             jdk, maven = root / 'jdk', root / 'maven'
             for binary in (jdk / 'bin/java.exe', jdk / 'bin/javac.exe', maven / 'bin/mvn.cmd'):
                 binary.parent.mkdir(parents=True, exist_ok=True)
                 binary.touch()
             dev.runtime.write_json(profile, {'backend_jvm_options': options,
                                              'java_home': str(jdk), 'maven_home': str(maven)})
-            dev.runtime.write_json(root / '.hussar/dev.json', {'backend_port': 9123, 'frontend_heap_mib': 4096})
+            dev.runtime.write_json(root / '.hussar/dev.json', {'frontend_heap_mib': 4096})
             with (patch.object(dev.runtime, 'validate_spec'),
                   patch.object(dev.runtime.subprocess, 'run'),
                   contextlib.ExitStack() as restore):
@@ -95,7 +96,6 @@ class JvmConfigTest(unittest.TestCase):
                 dev.runtime.SETTINGS = None
                 spec = dev.runtime.launch_spec('backend')
                 self.assertEqual(spec['jvm_options'], options)
-                self.assertEqual(spec['port'], 9123)
                 self.assertEqual(dev.runtime.settings()['frontend_heap_mib'], 4096)
                 self.assertEqual(dev.runtime.read_json(root / '.hussar/dev.json')['backend_jvm_options'], options)
 
@@ -126,8 +126,11 @@ class DevTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp).resolve()
             first, second = directory / 'first', directory / 'second'
-            dev.runtime.write_json(first / '.hussar/dev.json', {'backend_port': 9011, 'backend_timeout_seconds': 43})
-            dev.runtime.write_json(second / '.hussar/dev.json', {'backend_port': 9012})
+            dev.runtime.write_json(first / '.hussar/dev.json', {'backend_timeout_seconds': 43})
+            dev.runtime.write_json(second / '.hussar/dev.json', {})
+            for project, port in ((first, 9011), (second, 9012)):
+                (project / 'config').mkdir()
+                (project / 'config/application.yml').write_text(f'server: {{port: {port}}}')
             with contextlib.ExitStack() as restore:
                 for name in ('ROOT', 'PROJECT_KEY', 'STATE_DIR', 'TERMINAL_WINDOW', 'SETTINGS'):
                     restore.enter_context(patch.object(dev.runtime, name, None, create=True))
@@ -217,7 +220,7 @@ class DevTest(unittest.TestCase):
                 self.args(*action)
 
     def test_unmanaged_listener_is_not_reused_or_stopped(self):
-        with (patch.object(dev.runtime, 'SETTINGS', {'backend_port': 8283}, create=True),
+        with (patch.object(dev.runtime, 'configured_port', return_value=8283),
               patch.object(dev.runtime, 'listeners', return_value=[{'port': 8283, 'pid': 4488}]),
               patch.object(dev.lifecycle, 'record', return_value={}),
               patch.object(dev.runtime, 'ROOT', Path.cwd(), create=True),
@@ -232,7 +235,7 @@ class DevTest(unittest.TestCase):
         ready = {'status': 'ready', 'generation': 'old', 'current': {}}
         with (patch.object(dev.lifecycle, 'request', return_value=ready) as request,
               patch.object(dev, 'reload_backend', return_value={'status': 'failed', 'code': 'compile_error'})):
-            self.assertEqual(dev.apply_backend(self.args('apply', 'backend'))['code'], 'compile_error')
+            self.assertEqual(dev.apply_backend()['code'], 'compile_error')
             self.assertEqual(request.call_count, 1)
             self.assertEqual(request.call_args.args[1], 'ensure')
 
@@ -345,6 +348,14 @@ class DevTest(unittest.TestCase):
                 classes = root / 'hussar-web' / 'target' / 'classes'
                 log.write_text(f"JRebel: Directory '{classes}' will be monitored for changes.\n"
                                'JRebel: Ready config JRebel MybatisPlus plugin(1.0.7)...\n', encoding='utf-8')
+                with log.open('a', encoding='utf-8') as stream:
+                    stream.write('x' * (256 * 1024) + '\n')
+                    stream.write('JRebel:  Failed to acquire a seat from License Server!\n')
+                self.assertEqual(dev.reload_backend(args)['code'], 'jrebel_license_unavailable')
+                self.assertFalse(dev.reload_available(state))
+                compile.assert_not_called()
+                with log.open('a', encoding='utf-8') as stream:
+                    stream.write('JRebel:  License acquired from License Server: test\n')
                 answer = dev.reload_backend(args)
                 self.assertEqual((answer['status'], answer['pid']), ('compiled', 123))
                 self.assertTrue(compile.call_args.args[0].endswith('compile"'))

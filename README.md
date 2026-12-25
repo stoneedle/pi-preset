@@ -14,6 +14,7 @@
 | 单文件扩展、完整插件源码 | [extensions/](extensions/)、[packages/](packages/) |
 | 插件的共享偏好 | [plugin-config/](plugin-config/) |
 | 链接关系、原版技能来源与 commit | [preset.json](preset.json) |
+| Harborlog 桌面端、CLI 和随包技能 | [发行版本与 SHA-256](preset.json)、[安装器](scripts/harborlog.mjs) |
 | Pi 启动入口与运行时预加载 | [bin/](bin/)、[scripts/pi.mjs](scripts/pi.mjs) |
 
 本地维护版本保留可直接运行的完整组件，不在安装时重新拼装零散改动。原创内容使用 [LICENSE](LICENSE)；收录的第三方内容遵循 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。上游安装目录不属于本仓库。
@@ -36,7 +37,7 @@
 
 ## 首次安装
 
-需要 Node.js 22.19+、Pi、Git for Windows、Go 1.26+、GNU Make，并加入 PATH。Gemini 协作另需自行安装、登录 agy CLI。账号、Chrome/MCP 服务、代理和远程访问均由各电脑自己配置。
+需要 Node.js 22.19+、Pi、Git for Windows、Go 1.26+、GNU Make，并加入 PATH。账号、Chrome/MCP 服务、代理和远程访问均由各电脑自己配置。
 
 在 PowerShell 执行：
 
@@ -61,7 +62,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$HOME\.pi\preset\setup.
    └─ 凭证、会话、npm 安装树、MCP、数据库、缓存等本机内容
 ```
 
-preset 管理的定制技能和固定上游技能逐项链接到 `~/.agents/skills/`；Pi 和 Codex 从该全局目录发现。Antigravity 的全局技能目录不由 preset 管理，也不向其中分发技能；Gemini 协作所需材料由任务交接提供。旧 `~/.pi/agent/skills` 只有在确认是本仓库的旧链接时才移除。共享参考约定直接从 `~/.pi/preset/references/` 读取；skill 专用参考资料放在其自身 `references/` 中。Pi 扩展和本地包仍由共享设置加载；软件包自带技能不迁移。项目技能仍按宿主信任规则加载。
+preset 管理的定制技能和固定上游技能逐项链接到 `~/.agents/skills/`；Pi 和 Codex 从该全局目录发现。Antigravity 的全局技能目录不由 preset 管理，也不向其中分发技能。旧 `~/.pi/agent/skills` 只有在确认是本仓库的旧链接时才移除。共享参考约定直接从 `~/.pi/preset/references/` 读取；skill 专用参考资料放在其自身 `references/` 中。Pi 扩展和本地包仍由共享设置加载；软件包自带技能不迁移。项目技能仍按宿主信任规则加载。
 
 ## 日常维护
 
@@ -69,13 +70,30 @@ preset 管理的定制技能和固定上游技能逐项链接到 `~/.agents/skil
 
 日常维护复用现有安装与检查入口，按改动范围执行；首次安装使用 `setup.ps1`。发布和多端同步按用户授权分别处理。新会话使用新资源；已有会话通过 `/reload` 更新，不强制中断运行中的任务。
 
+## Harborlog
+
+首次安装随 `setup.ps1` 准备。已有 preset 在仓库根执行：
+
+```powershell
+node scripts/setup.mjs prepare
+node scripts/setup.mjs link
+node scripts/setup.mjs launcher
+node scripts/setup.mjs check
+```
+
+重新打开终端后用 `hlog --version`，桌面端从开始菜单打开 Harborlog。配套 Skill 从同一发行包链接到全局目录，不要再单独运行发行包里的 Skill 安装脚本。新版只需要运行 `prepare` 和 `check`，有运行中的已安装版本时先关闭窗口。已打开的 Pi 会话用 `/reload`。
+
+程序安装于 `~/.pi/tools/harborlog`。preset 不管理运维库、同步目录或口令。首次同步在 Harborlog「数据同步」中选择坚果云的本地专用目录；第一台新建，其他设备等快照下载后加入。不要同步本地 SQLite。
+
+版本由 `preset.json` 的 `externalTools.harborlog` 固定。发布时将独立构建的 `Harborlog-win-x64.zip` 作为本仓库 GitHub Release `harborlog-v<版本>` 的附件，清单中的 SHA-256 对应这个 ZIP。离线安装可在当前终端设置 `HARBORLOG_ARCHIVE` 指向同一个 ZIP 再运行准备步骤；校验不通过不安装。
+
 ## 子代理工具
 
 原生子代理按模型族管理为 `luna`、`terra`、`sol`、`astra`，每份档案可兼任调查、实现、验证、评审或咨询等职责；分工与现有技能接入见[模型路由](references/subagent-routing.md)。精确模型、Fast、思考等级、工具和继承策略由 `agents/` 中各档案管理；公共扩展加载由 `settings.json` 的 `subagents.defaultExtensions` 管理，不加载整套主会话扩展。四者均可操作本地文件与命令、检索、操作浏览器及联系主代理，实际操作范围由本次任务限定，不构成系统级沙箱。
 
 浏览器操作默认通过 bash 使用微软官方 `playwright-cli` 技能，原版 skill 与参考资料在 `preset.json` 固定上游 commit；CLI 优先复用已安装命令或项目 Playwright，不在 skill 安装时创建 MCP 服务。命名会话隔离、复用与关闭沿用 `APPEND_SYSTEM.md` 的约定，现有 Playwright Test 回归入口保持不变。Chrome DevTools MCP 不再是角色的默认工具；各机如已配置，在 `~/.pi/agent/mcp.json` 设置该服务的 `enabled: false`，已有会话通过 `/reload` 更新。数据库、嵌套委派、图像生成及其他提供者由具体任务另行配置，工具名单不改变项目规则和技能的继承策略。
 
-Impeccable 的三个角色由 `extensions/impeccable-agents.ts` 按需注册，契约直接读取已安装的上游技能，不增加常驻广告。documenter 与 asset-producer 使用共享设置中的模型覆盖；finish-reviewer 通过 agy 执行。它们只加载各自所需工具，权限与材料交接见[接入说明](references/impeccable-agents.md)。
+Impeccable 的三个角色由 `extensions/impeccable-agents.ts` 按需注册，契约直接读取已安装的上游技能，不增加常驻广告。三个角色均由原生 Pi 执行。它们只加载各自所需工具，权限与材料交接见[接入说明](references/impeccable-agents.md)。
 
 修改后在主会话执行 `/reload`，新启动的子代理使用新配置；已运行的子代理不自动换配置。
 
@@ -83,7 +101,7 @@ Impeccable 的三个角色由 `extensions/impeccable-agents.ts` 按需注册，�
 
 由用户选择工作流。可以直接讨论和修改；需要独立方案或原型时显式调用 [ex-design](skills/ex-design/SKILL.md)，需要完整交付时显式调用 [implement](skills/implement/SKILL.md)。两个入口都能接续当前对话，不要求先写规格。
 
-[ex-review](skills/ex-review/SKILL.md) 可以单独审查已有产品；implement 在用户体验发生实质变化时将它与[code-review](skills/code-review/SKILL.md) 的 Standards、Spec 两轴并行组合。体验评审先看真实截图，再独立对照产品先例、源码和实际操作。有价值的原则建议另交用户决定。
+[ex-review](skills/ex-review/SKILL.md) 可以单独审查已有产品；implement 在用户体验发生实质变化时将它与[code-review](skills/code-review/SKILL.md) 的 Standards、Spec 两轴并行组合。体验评审一次派发，评审者先从用户入口独立体验，再读取交接材料核对先例、源码和实际操作。有价值的原则建议由评审者另存 Markdown，交用户决定。
 
 - [共享原则入口](skills/ex-review/references/principles/PRINCIPLES.md)决定各角色读哪些原则，沿表中链接直接修改正文。
 - 调整独立角色的判断与交付：[设计者](skills/ex-design/references/designer.md)、[体验评审者](skills/ex-review/references/reviewer.md)。本机模型选择见[子代理路由](references/subagent-routing.md)。
@@ -124,7 +142,7 @@ Fast 仍按共享设置从 npm 安装，不在这里分发完整源码。Pi Web 
 - 终端与网页切换均只记录当前会话，不改其他会话的速度，也不写全局默认值；升级前已保存的会话选择继续有效。
 - 模型支持与服务档位完全沿用已固定版本的上游名单；本地适配只负责会话接口，不添加模型或改变默认速度。
 
-Pi Web 的服务、构建、更新和数据边界见 [包说明](packages/pi-web/README.md)；Gemini 协作见 [适配器说明](packages/agy-gemini/README.md)。
+Pi Web 的服务、构建、更新和数据边界见 [包说明](packages/pi-web/README.md)。
 
 ## 验证
 
@@ -137,4 +155,4 @@ node scripts/setup.mjs check
 
 测试在系统临时目录验证真实链接读写、运行路径下的文档链接、Pi 设置持久化、原版技能的固定版本与资源发现。子代理工具验收使用真实 Pi SDK、实际联网扩展及隔离的 MCP 替身，覆盖模型档案的工具可用性、codemode 调用、数据库隔离、本地读写、能力上限与 bash 超时检查；不会调用模型或接触真实账号、会话。文件符号链接测试在权限不足时明确跳过，可在有权限的终端复验。
 
-仓库不保存公司项目专属内容、凭证、会话、数据库、缓存和机器配置。外部工具自带的技能保持其工具自身的安装责任，不复制进本仓库。
+仓库不保存公司项目专属内容、凭证、会话、数据库、缓存和机器配置。外部工具自带的技能随工具本身安装，不复制进本仓库。

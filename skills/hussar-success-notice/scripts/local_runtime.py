@@ -33,11 +33,11 @@ STOP_GRACE_SECONDS = 10
 FORCE_STOP_SECONDS = 3
 PROJECT_SETTINGS = Path('.hussar/dev.json')
 MODULE_DEFAULTS = {'backend': 'hussar-web', 'frontend': 'hussar-front'}
-CONFIG_KEYS = frozenset(('backend_main_class', 'backend_jvm_options', 'backend_args', 'backend_success_marker',
+CONFIG_KEYS = frozenset(('backend_main_class', 'backend_jvm_options', 'backend_success_marker',
                          'frontend_heap_mib', 'frontend_node', 'java_home', 'maven_home', 'jrebel_enabled', 'startup_jar_gate_enabled',
-                         'backend_environment', 'frontend_environment', 'process_environment', 'terminal',
+                         'process_environment', 'terminal',
                          'jrebel_agent', 'jrebel_plugin')) | {
-    f'{service}_{key}' for service in MODULE_DEFAULTS for key in ('module', 'port', 'timeout_seconds')}
+    f'{service}_{key}' for service in MODULE_DEFAULTS for key in ('module', 'timeout_seconds')}
 SERVICES = {
     'backend': {'port': 8280},
     'frontend': {'port': 8081, 'ready_path': '/index.html'},
@@ -45,9 +45,6 @@ SERVICES = {
 SYSTEM_ENVIRONMENT_KEYS = ('SYSTEMROOT', 'WINDIR', 'SYSTEMDRIVE', 'COMSPEC', 'TEMP', 'TMP',
                            'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'PROGRAMDATA', 'PROGRAMFILES',
                            'PROGRAMFILES(X86)', 'PROGRAMW6432', 'USERNAME', 'USERDOMAIN', 'PATHEXT', 'OS')
-RESERVED_ENVIRONMENT_KEYS = {'PATH', 'JAVA_HOME', 'JRE_HOME', 'MAVEN_HOME', 'M2_HOME', 'MAVEN_OPTS',
-                             'MAVEN_ARGS', 'MAVEN_SKIP_RC', 'JAVA_TOOL_OPTIONS', 'JDK_JAVA_OPTIONS', '_JAVA_OPTIONS',
-                             'NODE_OPTIONS', 'NODE_PATH', *SYSTEM_ENVIRONMENT_KEYS}
 
 
 def error_reason(error):
@@ -282,11 +279,6 @@ def initialize_environment(service, spec):
     if not isinstance(baseline, dict):
         raise Blocked('init_required', '请先执行 init，环境保存在项目 .hussar/dev.json')
     env = dict(baseline)
-    custom = settings().get(service + '_environment', {})
-    if not isinstance(custom, dict) or any(not isinstance(k, str) or not isinstance(v, str)
-                                          or k.upper() in RESERVED_ENVIRONMENT_KEYS for k, v in custom.items()):
-        raise ValueError(f'{service}_environment 仅接受业务环境字符串；工具链和运行参数使用专用配置')
-    env.update(custom)
     directories = [str(Path(spec['node']).parent)] if service == 'frontend' else [
         str(Path(spec['java']).parent), str(Path(spec['maven']).parent)]
     env['PATH'] = os.pathsep.join([*directories, baseline.get('PATH', '')])
@@ -313,7 +305,7 @@ def jrebel_options():
     for key, prefix in (('jrebel_agent', '-agentpath:'), ('jrebel_plugin', '-Drebel.plugins=')):
         value = settings().get(key)
         if not isinstance(value, str) or not value or not (path := Path(value)).is_absolute() or not path.is_file():
-            raise Blocked('jrebel_setup_required', f'请在项目 .hussar/dev.json 配置有效的 {key}')
+            raise Blocked('jrebel_setup_required', f'请通过 init backend --profile 配置有效的 {key}')
         result.append(prefix + str(path.resolve()))
     return result
 
@@ -369,16 +361,50 @@ def initialize(service, profile, jrebel_dir=None):
     if 'frontend' in prepared:
         tools['frontend_node'] = prepared['frontend']['node']
     with service_lock('configuration'):
-        SETTINGS = {**read_json(ROOT / PROJECT_SETTINGS), **SETTINGS, **tools}
+        merged = {**read_json(ROOT / PROJECT_SETTINGS), **SETTINGS, **tools}
+        SETTINGS = {key: value for key, value in merged.items() if key in CONFIG_KEYS}
         write_json(ROOT / PROJECT_SETTINGS, SETTINGS)
     return {'status': 'ok', 'services': services, 'message': '配置已保存到项目 .hussar/dev.json'}
 
 
 def configured_port(service):
-    port = settings().get(service + '_port', SERVICES[service]['port'])
-    if type(port) is not int or not 1 <= port <= 65535:
-        raise ValueError(f'{service}_port must be an integer between 1 and 65535')
-    return port
+    module = module_dir(service)
+    port = SERVICES[service]['port']
+    if service == 'frontend':
+        from dotenv import dotenv_values
+        for name in ('.env.development.local', '.env.development', '.env.local', '.env'):
+            value = dotenv_values(module / name, interpolate=False).get('VUE_APP_HUSSAR_FRONT_PORT')
+            if value:
+                return int(value)
+        return port
+
+    import yaml
+    resources = module / 'src/main/resources'
+
+    def documents(path):
+        if path.is_file():
+            for doc in yaml.safe_load_all(path.read_text(encoding='utf-8-sig')):
+                if not doc:
+                    continue
+                yield doc
+                source = doc.get('spring', {}).get('config', {}).get('import')
+                if isinstance(source, str) and source.startswith('classpath:'):
+                    yield from documents(resources / source.removeprefix('classpath:').lstrip('/'))
+
+    layers = list(documents(resources / 'application.yml'))
+    profile = next((d['spring']['profiles']['active'] for d in layers
+                    if d.get('spring', {}).get('profiles', {}).get('active')), None)
+    if profile:
+        layers.extend(documents(resources / f'application-{profile}.yml'))
+    layers.extend(documents(ROOT / 'config/application.yml'))
+    if profile:
+        layers.extend(documents(ROOT / f'config/application-{profile}.yml'))
+    for doc in layers:
+        active = doc.get('spring', {}).get('config', {}).get('activate', {}).get('on-profile')
+        if active and profile not in (active if isinstance(active, list) else [active]):
+            continue
+        port = doc.get('server', {}).get('port', port)
+    return int(port)
 
 
 def service_timeout(service):
@@ -393,10 +419,7 @@ def configured_spec(service, *, initializing=False):
     required = ('frontend_node',) if service == 'frontend' else ('java_home', 'maven_home')
     if not initializing and any(not values.get(key) for key in required):
         raise Blocked('init_required', f'请通过 init {service} 在项目 .hussar/dev.json 固定工具链')
-    port = values.get(service + '_port', SERVICES[service]['port'])
-    if type(port) is not int or not 1 <= port <= 65535:
-        raise ValueError(f'{service}_port must be an integer between 1 and 65535')
-    spec = {'port': port, 'module': str(module_dir(service))}
+    spec = {'port': configured_port(service), 'module': str(module_dir(service))}
     if service == 'frontend':
         heap = values.get('frontend_heap_mib')
         if heap is not None and (type(heap) is not int or heap <= 0):
@@ -412,9 +435,8 @@ def configured_spec(service, *, initializing=False):
         spec.update(heap_mib=heap, node=node)
     else:
         options = values.get('backend_jvm_options', read_json(ASSETS / 'jvm.config.json')['backend_jvm_options'])
-        args = values.get('backend_args', [])
-        if not all(isinstance(items, list) and all(isinstance(item, str) for item in items) for items in (options, args)):
-            raise ValueError('backend_jvm_options and backend_args must be arrays of strings')
+        if not isinstance(options, list) or not all(isinstance(item, str) for item in options):
+            raise ValueError('backend_jvm_options must be an array of strings')
         gate = values.get('startup_jar_gate_enabled', False)
         if type(gate) is not bool:
             raise ValueError('startup_jar_gate_enabled must be a boolean')
@@ -433,7 +455,7 @@ def configured_spec(service, *, initializing=False):
         main = values.get('backend_main_class', MAIN_CLASS)
         if not isinstance(main, str) or not re.fullmatch(r'[\w$]+(?:\.[\w$]+)+', main):
             raise ValueError('backend_main_class 必须是 Java 全限定类名')
-        spec.update(jvm_options=options, args=args, java=java, maven=maven, java_home=java_home,
+        spec.update(jvm_options=options, java=java, maven=maven, java_home=java_home,
                     main_class=main, jrebel_enabled=rebel, startup_jar_gate_enabled=gate, success_marker=success_marker())
     return spec
 
@@ -656,7 +678,7 @@ def start(service, run, deadline):
         options = startup_jvm_options(spec, env, run, deadline)
         classpath = classpath_jar(output, run, jrebel_enabled=spec['jrebel_enabled'])
         command = [java, *options, '-classpath', str(classpath),
-                   spec['main_class'], *spec['args']]
+                   spec['main_class']]
         write_json(run / 'launch.json', {'command': command, 'cwd': str(ROOT),
                    'environment': env,
                    'agent_in_environment': any(env.get(key) for key in ('JAVA_TOOL_OPTIONS', 'JDK_JAVA_OPTIONS', '_JAVA_OPTIONS'))})

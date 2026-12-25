@@ -2,7 +2,6 @@
   "backend_jvm_options": [
     "-Xms2g",
     "-Xmx4g",
-    "-Dfile.encoding=UTF-8",
-    "-Dspring.devtools.restart.enabled=false"
+    "-Dfile.encoding=UTF-8"
   ]
 }

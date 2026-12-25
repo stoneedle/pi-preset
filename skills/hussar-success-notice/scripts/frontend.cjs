@@ -62,7 +62,7 @@ async function main() {
     config.plugins.push(new CompilationEvidence());
   });
   compilation('compiling');
-  await service.run('serve', { _: [], mode: 'development', host: '0.0.0.0', port });
+  await service.run('serve', { _: [], mode: 'development', host: '0.0.0.0' });
 }
 
 main().catch(error => {

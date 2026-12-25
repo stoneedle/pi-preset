@@ -32,13 +32,15 @@ class LaunchContractTests(unittest.TestCase):
         for file in (self.java, self.java.with_name('javac.exe'), self.maven, self.node):
             file.parent.mkdir(parents=True, exist_ok=True)
             file.touch()
-        runtime.write_json(self.root / '.hussar/dev.json', {'backend_port': 9123, 'frontend_port': 9124})
+        self.resources = self.root / 'hussar-web/src/main/resources'
+        self.resources.mkdir(parents=True)
+        (self.resources / 'application.yml').write_text('spring: {profiles: {active: dev}}\nserver: {port: 8280}')
+        (self.resources / 'application-dev.yml').write_text('spring: {config: {import: "classpath:workspace.yml"}}')
+        (self.resources / 'workspace.yml').write_text('server: {port: 9123}')
         self.profile = self.root / 'profile.json'
         runtime.write_json(self.profile, {'java_home': str(self.java.parent.parent),
                                          'maven_home': str(self.maven.parent.parent),
-                                         'frontend_node': str(self.node),
-                                         'backend_environment': {'APPLICATION_MODE': 'fixed'},
-                                         'frontend_environment': {'APPLICATION_MODE': 'fixed'}})
+                                         'frontend_node': str(self.node)})
 
     def initialize(self):
         with patch.object(runtime, 'validate_spec'), patch.object(runtime.subprocess, 'run'):
@@ -99,7 +101,7 @@ class LaunchContractTests(unittest.TestCase):
             lookup.assert_not_called()
         for spec in before.values():
             env = runtime.build_environment(spec)
-            self.assertEqual(env['APPLICATION_MODE'], 'fixed')
+            self.assertNotIn('APPLICATION_MODE', env)
             self.assertNotIn('JAVA_TOOL_OPTIONS', env)
             self.assertNotIn('NODE_PATH', env)
             self.assertNotIn('VUE_APP_START_PAGE', env)
@@ -114,24 +116,20 @@ class LaunchContractTests(unittest.TestCase):
             runtime.initialize('backend', self.profile)
         self.assertEqual(runtime.read_json(self.root / '.hussar/dev.json'), before)
 
-    def test_custom_environment_cannot_override_owned_parameters(self):
-        base = runtime.read_json(self.profile)
-        for key in ('PATH', 'java_home', 'MAVEN_OPTS', 'NODE_OPTIONS', 'COMSPEC'):
-            with self.subTest(key=key):
-                runtime.write_json(self.profile, {**base, 'backend_environment': {key: 'override'}})
-                with self.assertRaises(ValueError):
-                    runtime.initialize('backend', self.profile)
+    def test_init_only_accepts_launcher_settings(self):
+        for key in ('backend_args', 'backend_environment', 'frontend_environment', 'backend_port', 'frontend_port'):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                runtime.write_json(self.profile, {key: 'override'})
+                runtime.initialize('backend', self.profile)
 
-    def test_project_config_edits_are_authoritative_without_hidden_snapshots(self):
+    def test_port_follows_application_without_reinitializing(self):
         self.initialize()
-        config = runtime.read_json(self.root / '.hussar/dev.json')
-        config.update(backend_port=9999, backend_timeout_seconds=42, backend_args=['--application.mode=edited'])
-        runtime.write_json(self.root / '.hussar/dev.json', config)
-        runtime.SETTINGS = None
-        with self.poison():
-            self.assertEqual(runtime.configured_port('backend'), 9999)
-            self.assertEqual(runtime.service_timeout('backend'), 42)
-            self.assertEqual(runtime.launch_spec('backend')['args'], ['--application.mode=edited'])
+        settings = self.root / '.hussar/dev.json'
+        before = settings.read_bytes()
+        self.assertEqual(runtime.launch_spec('backend')['port'], 9123)
+        (self.resources / 'workspace.yml').write_text('server: {port: 9999}')
+        self.assertEqual(runtime.launch_spec('backend')['port'], 9999)
+        self.assertEqual(settings.read_bytes(), before)
 
     def test_apply_uses_initialized_environment_not_legacy_run_or_caller(self):
         self.initialize()
@@ -142,7 +140,7 @@ class LaunchContractTests(unittest.TestCase):
         with (self.poison(), patch.object(runtime, 'service_lock', return_value=contextlib.nullcontext()),
               patch.object(dev.lifecycle, 'current', return_value=run),
               patch.object(dev.lifecycle, 'inspect', return_value=state),
-              patch.object(dev, 'reload_available', return_value=True),
+              patch.object(dev, 'reload_blocker', return_value=None),
               patch.object(runtime, 'run_command', return_value=0) as compile):
             self.assertEqual(dev.reload_backend(type('Args', (), {'if_generation': 'old'})())['status'], 'compiled')
         command, _, env = compile.call_args.args[:3]
@@ -166,6 +164,8 @@ class LaunchContractTests(unittest.TestCase):
                       patch.object(runtime, 'start_service')):
                     runtime.start(service, run, time.time() + 10)
                 launch = runtime.read_json(run / 'launch.json')
+                if service == 'backend':
+                    self.assertEqual(launch['command'][-1], spec['main_class'])
                 expected = runtime.build_environment(spec)
                 self.assertEqual(launch['environment'], expected)
                 observed = run / 'observed.json'
@@ -178,7 +178,7 @@ class LaunchContractTests(unittest.TestCase):
                       patch.object(sys.stdout, 'isatty', return_value=True)):
                     self.assertEqual(runtime.serve('frontend', run), 0)
                 actual = json.loads(observed.read_text())
-                self.assertEqual(actual['APPLICATION_MODE'], 'fixed')
+                self.assertNotIn('APPLICATION_MODE', actual)
                 self.assertEqual(actual['PATH'], expected['PATH'])
                 self.assertNotIn('JAVA_TOOL_OPTIONS', actual)
                 self.assertNotIn('MAVEN_ARGS', actual)

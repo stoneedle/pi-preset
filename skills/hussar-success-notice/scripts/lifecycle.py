@@ -72,20 +72,25 @@ def refresh_result(runtime, service, answer, state=None):
 
 
 def wait_operation(runtime, service, operation, deadline):
-    while time.time() < deadline:
-        entry = runtime.read_json(operation / 'operation.json')
+    def failure(status, code, message):
+        return {'status': status, 'service': service, 'code': code,
+                'message': message, 'operation_id': operation.name}
+
+    path = operation / 'operation.json'
+    while True:
+        entry = runtime.read_json(path)
         if entry.get('result'):
             return entry['result']
+        if time.time() >= deadline:
+            return failure('timeout', 'wait_timeout', '等待已超时；不终止共享 worker 或服务')
         owner = entry.get('owner')
         if owner and not runtime.process_alive(owner):
-            return result(runtime, service, 'failed', code='controller_exited',
-                          message='服务操作未完成：执行进程已退出', operation_id=operation.name)
+            # 进程可能在读取记录和检查进程之间刚好写完结果退出。
+            return runtime.read_json(path).get('result') or failure(
+                'failed', 'controller_exited', '服务操作未完成：执行进程已退出')
         if not owner and time.time() - entry.get('requested_at', time.time()) > 15:
-            return result(runtime, service, 'failed', code='controller_not_started',
-                          message='启动 worker 未启动', operation_id=operation.name)
+            return failure('failed', 'controller_not_started', '启动 worker 未启动')
         time.sleep(min(0.25, max(0, deadline - time.time())))
-    return result(runtime, service, 'timeout', code='wait_timeout',
-                  message='等待已超时；不终止共享 worker 或服务', operation_id=operation.name)
 
 
 def piggyback(runtime, service):
@@ -108,14 +113,31 @@ def piggyback(runtime, service):
         time.sleep(1)
 
 
-def request(runtime, action, service, *, expected=None, timeout=None):
+def wait(runtime, operation_id):
+    """按本项目的原操作取结果，不跟随当前实例，也不重新发起请求。"""
+    if len(operation_id) != 32 or any(c not in '0123456789abcdef' for c in operation_id):
+        raise Blocked('invalid_operation', '请使用 --async 返回的 operation_id')
+    operation = runtime.STATE_DIR / 'operations' / operation_id
+    entry = runtime.read_json(operation / 'operation.json')
+    if not entry:
+        raise Blocked('operation_not_found', '当前项目没有这次操作')
+    return wait_operation(runtime, entry['service'], operation, entry['deadline'] + WAIT_SLACK_SECONDS)
+
+
+def pending(operation):
+    if isinstance(operation, Path):
+        return {'status': 'pending', 'operation_id': operation.name}
+    return operation
+
+
+def request(runtime, action, service, *, expected=None, timeout=None, background=False):
     deadline = time.time() + (timeout or runtime.service_timeout(service) + WAIT_SLACK_SECONDS)
     if action == 'stop':
         with runtime.service_lock(service, deadline=deadline):
             entry = record(runtime, service)
             active = Path(entry['operation']) if entry.get('operation') else None
-            pending = runtime.read_json(active / 'operation.json') if active else {}
-            if pending and not pending.get('result'):
+            active_record = runtime.read_json(active / 'operation.json') if active else {}
+            if active_record and not active_record.get('result'):
                 runtime.write_json(active / 'cancel-request.json', {'at': time.time()})
             else:
                 active = None
@@ -129,6 +151,10 @@ def request(runtime, action, service, *, expected=None, timeout=None):
         if action != 'ensure' and expected is None:
             expected = inspect(runtime, service)['generation']
         decision = request_locked(runtime, action, service, expected, deadline)
+    if background:
+        if decision is None:
+            decision = enqueue(runtime, 'wait_existing', service, deadline)
+        return pending(decision)
     if isinstance(decision, Path):
         answer = wait_operation(runtime, service, decision, deadline)
         if previous == str(decision) and answer['status'] == 'ready':
@@ -176,21 +202,25 @@ def request_locked(runtime, action, service, expected, deadline):
 
     if action != 'stop':
         runtime.validate_launch(service)
+    return enqueue(runtime, action, service, time.time() + runtime.service_timeout(service),
+                   expected=state['generation'])
+
+
+def enqueue(runtime, action, service, deadline, *, expected=None):
     operation = runtime.STATE_DIR / 'operations' / uuid.uuid4().hex
-    operation.mkdir(parents=True)
-    runtime.write_json(operation / 'operation.json', {
-        'id': operation.name, 'service': service, 'action': action,
-        'expected': state['generation'],
-        'requested_at': time.time(), 'deadline': time.time() + runtime.service_timeout(service),
-        'phase': 'queued',
-    })
-    runtime.write_json(record_path(runtime, service), {**entry, 'operation': str(operation)})
+    op = {'id': operation.name, 'service': service, 'action': action,
+          'requested_at': time.time(), 'deadline': deadline, 'phase': 'queued'}
+    # 只有持服务锁登记的实例变更才占用服务槽。组合调用和只读等待不覆盖它。
+    if expected is not None:
+        op['expected'] = expected
+    runtime.write_json(operation / 'operation.json', op)
+    if expected is not None:
+        runtime.write_json(record_path(runtime, service), {**record(runtime, service), 'operation': str(operation)})
     try:
         runtime.spawn_operation(service, operation)
     except Exception as error:
-        op = runtime.read_json(operation / 'operation.json')
-        op.update(phase='finished', result=result(runtime, service, 'failed', state=state,
-                  code='launcher_failed', message=str(error), operation_id=operation.name))
+        op.update(phase='finished', result={'status': 'failed', 'service': service,
+                                            'code': 'launcher_failed', 'message': str(error)})
         runtime.write_json(operation / 'operation.json', op)
         return op['result']
     return operation
@@ -208,11 +238,32 @@ def wait_existing(runtime, service, deadline):
     return result(runtime, service, 'timeout', code='readiness_timeout')
 
 
-def execute(runtime, service, operation):
+def execute(runtime, service, operation, run_task=None):
     path = operation / 'operation.json'
     op = runtime.read_json(path)
     op['owner'] = runtime.self_identity()
     runtime.write_json(path, op)
+    if 'expected' in op:
+        answer = transition(runtime, service, operation, op)
+    else:
+        try:
+            if op['action'] == 'wait_existing':
+                answer = wait_existing(runtime, service, op['deadline'])
+            else:
+                answer = run_task(op['action'], service)
+        except Blocked as error:
+            answer = {'status': 'blocked', 'code': error.code, 'message': str(error)}
+        except Exception as error:
+            answer = {'status': 'timeout' if isinstance(error, TimeoutError) else 'failed',
+                      'code': getattr(error, 'code', 'controller_error'), 'message': runtime.error_reason(error)}
+    answer['operation_id'] = op['id']
+    op.update(phase='finished', result=answer)
+    runtime.write_json(path, op)
+    return answer
+
+
+def transition(runtime, service, operation, op):
+    path = operation / 'operation.json'
     deadline = op['deadline']
     run = None
 
@@ -239,11 +290,7 @@ def execute(runtime, service, operation):
                 **entry, 'current': None, 'last_run': str(old) if old else entry.get('last_run'),
             })
         if op['action'] == 'stop':
-            answer = result(runtime, service, 'stopped', action='stopped')
-            answer['operation_id'] = op['id']
-            op.update(phase='finished', result=answer)
-            runtime.write_json(path, op)
-            return answer
+            return result(runtime, service, 'stopped', action='stopped')
         phase('starting')
         runtime.require_free_port(service)
         run = runtime.STATE_DIR / 'runs' / f'{service}-{uuid.uuid4().hex}'
@@ -278,7 +325,4 @@ def execute(runtime, service, operation):
             answer['log_file'] = str(run / 'console.log')
         if cleanup_error:
             answer['cleanup_error'] = cleanup_error
-    answer['operation_id'] = op['id']
-    op.update(phase='finished', result=answer)
-    runtime.write_json(path, op)
     return answer

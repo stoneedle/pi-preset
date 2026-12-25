@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { checkHarborlog, harborlogDir, prepareHarborlog } from './harborlog.mjs';
 
 const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const npmCli = path.join(path.dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js');
@@ -89,6 +90,7 @@ export async function prepare(ctx) {
     cwd: ctx.root, agentDir: ctx.agent, settingsManager: SettingsManager.inMemory(ctx.settings),
   });
   await manager.resolve();
+  await prepareHarborlog(ctx);
 }
 
 function inventory(directory) {
@@ -145,6 +147,8 @@ function skillSources(ctx) {
   for (const [name, tool] of Object.entries(ctx.manifest.externalTools ?? {})) {
     if (!tool.skill) continue;
     const source = tool.skill.replace(/^~(?=[/\\])/, ctx.home);
+    if (name === 'harborlog' && !fs.existsSync(path.join(source, 'SKILL.md')))
+      throw new Error('Harborlog Skill 尚未安装，请运行 setup.mjs prepare。');
     if (fs.existsSync(path.join(source, 'SKILL.md')) && !sources.has(name)) sources.set(name, source);
   }
   return sources;
@@ -209,15 +213,16 @@ export function linkPreset(ctx, { migrateSkills = false } = {}) {
 
 export function configureLauncher(ctx) {
   checkLinks(ctx);
-  const bin = path.join(ctx.home, '.pi', 'bin');
+  const bins = [path.join(ctx.home, '.pi', 'bin')];
+  if (ctx.manifest.externalTools?.harborlog) bins.push(harborlogDir(ctx));
   command('powershell.exe', ['-NoProfile', '-Command', `
     $ErrorActionPreference = 'Stop'
-    $bin = '${bin.replaceAll("'", "''")}'
+    $bins = @(${bins.map(bin => "'" + bin.replaceAll("'", "''") + "'").join(',')})
     $current = [Environment]::GetEnvironmentVariable('Path', 'User')
-    $parts = @($current -split ';' | Where-Object { $_ -and $_.TrimEnd('\\') -ine $bin.TrimEnd('\\') })
-    [Environment]::SetEnvironmentVariable('Path', (@($bin) + $parts -join ';'), 'User')
+    $parts = @($current -split ';' | Where-Object { $_ -and $bins -inotcontains $_.TrimEnd('\\') })
+    [Environment]::SetEnvironmentVariable('Path', ($bins + $parts -join ';'), 'User')
   `], ctx.root);
-  console.log('Pi 启动入口已加入用户 PATH：' + bin + '；请重新打开终端程序。');
+  console.log('启动入口已加入用户 PATH：' + bins.join('、') + '；请重新打开终端程序。');
 }
 
 export function checkLinks(ctx) {
@@ -260,6 +265,7 @@ export function checkDocumentLinks(files, home) {
 
 export async function check(ctx) {
   checkLinks(ctx);
+  checkHarborlog(ctx);
   const { DefaultResourceLoader, SettingsManager } = await piSdk();
   const loader = new DefaultResourceLoader({
     cwd: ctx.root, agentDir: ctx.agent,

@@ -1,0 +1,5 @@
+interface:
+  display_name: "Grill with Docs"
+  short_description: "分轮推敲设计，澄清业务概念"
+policy:
+  allow_implicit_invocation: false

@@ -1,9 +1,7 @@
 {
   "backend_module": "hussar-web",
   "backend_main_class": "com.jxdinfo.hussar.example.HussarApplication",
-  "backend_port": 8280,
   "backend_success_marker": "HussarApplication is success",
   "frontend_module": "hussar-front",
-  "frontend_node": null,
-  "frontend_port": 8081
+  "frontend_node": null
 }
