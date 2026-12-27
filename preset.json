@@ -67,8 +67,8 @@
   },
   "externalTools": {
     "harborlog": {
-      "version": "3.0.0",
-      "sha256": "f0dacb767dc609dc26195b54d54cc943a4be935fbcd059d3886ac3e797189c72",
+      "version": "3.1.0",
+      "sha256": "b7b65c9764ad72fb2ee6a263fb08672ea330a0d5c6962b76b3fa0f48fd7cec17",
       "skill": "~/.pi/tools/harborlog/skills/harborlog"
     },
     "cua-driver": {
