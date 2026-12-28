@@ -1,7 +1,0 @@
-{
-  "backend_jvm_options": [
-    "-Xms2g",
-    "-Xmx4g",
-    "-Dfile.encoding=UTF-8"
-  ]
-}

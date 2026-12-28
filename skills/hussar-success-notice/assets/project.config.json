@@ -1,7 +1,0 @@
-{
-  "backend_module": "hussar-web",
-  "backend_main_class": "com.jxdinfo.hussar.example.HussarApplication",
-  "backend_success_marker": "HussarApplication is success",
-  "frontend_module": "hussar-front",
-  "frontend_node": null
-}
